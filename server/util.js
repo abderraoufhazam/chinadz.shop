@@ -1,16 +1,5 @@
 import crypto from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-
-export const DATA_DIR = path.join(__dirname, '..', 'data')
-export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads')
-export const DB_PATH = path.join(DATA_DIR, 'chinadz.db')
-
-fs.mkdirSync(UPLOAD_DIR, { recursive: true })
 
 export const uid = () => crypto.randomUUID()
 
@@ -101,16 +90,14 @@ export const PART_ROLES = {
   admin: 'إدارة المنصة'
 }
 
+// على Vercel لا يوجد قرص قابل للكتابة، لذا نخزّن الصور كـ base64 (data URL) داخل قاعدة البيانات
 export function saveImage(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string') return null
   const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/)
   if (!m) return dataUrl
-  const ext = m[2] === 'png' ? 'png' : m[2] === 'webp' ? 'webp' : 'jpg'
-  const name = uid() + '.' + ext
   const buf = Buffer.from(m[3], 'base64')
   if (buf.length > 8 * 1024 * 1024) throw new Error('حجم الصورة كبير جدًا (الحد 8 ميغا)')
-  fs.writeFileSync(path.join(UPLOAD_DIR, name), buf)
-  return name
+  return dataUrl
 }
 
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100

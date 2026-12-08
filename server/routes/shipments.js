@@ -11,8 +11,8 @@ const ALLOWED_STATUSES = ['received_china', 'assigned', 'in_transit', 'arrived',
 const isOffice = (u) => u.role === 'manager' || u.role === 'staff'
 const isChinaOffice = (u) => isOffice(u) && u.branch !== 'algeria'
 
-export function stagesOf(shipmentId) {
-  const rows = db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=?').all(shipmentId)
+export async function stagesOf(shipmentId) {
+  const rows = await db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=?').all(shipmentId)
   const map = Object.fromEntries(rows.map((r) => [r.stage, r]))
   return STAGE_ORDER.map((stage) => {
     const r = map[stage]
@@ -27,16 +27,17 @@ export function stagesOf(shipmentId) {
   })
 }
 
-function initStages(shipmentId) {
+async function initStages(shipmentId) {
   for (const stage of STAGE_ORDER) {
     const isFirst = stage === 'china_office'
-    db.prepare('INSERT OR IGNORE INTO tracking_stages (shipment_id, stage, status, done_at) VALUES (?,?,?,?)')
+    await db.prepare('INSERT INTO tracking_stages (shipment_id, stage, status, done_at) VALUES (?,?,?,?) ON CONFLICT (shipment_id, stage) DO NOTHING')
       .run(shipmentId, stage, isFirst ? 'done' : 'pending', isFirst ? new Date().toISOString() : null)
   }
 }
 
-function shipmentFor(user, s) {
+async function shipmentFor(user, s) {
   const office = isOffice(user)
+  const stages = await stagesOf(s.id)
   const base = {
     id: s.id,
     code: s.code,
@@ -48,7 +49,7 @@ function shipmentFor(user, s) {
     city_algeria: s.city_algeria,
     status: s.status,
     status_label: simpleStatusLabel(s.status),
-    stages: stagesOf(s.id),
+    stages,
     created_at: s.created_at
   }
   if (office) {
@@ -97,32 +98,32 @@ function shipmentFor(user, s) {
   }
 }
 
-const getOfficeShipment = (req, res) => {
-  const s = db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+const getOfficeShipment = async (req, res) => {
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!s) { res.status(404).json({ error: 'الشحنة غير موجودة' }); return null }
   return s
 }
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   if (req.user.role === 'traveler') {
-    const rows = db.prepare('SELECT * FROM shipments WHERE traveler_user_id=? ORDER BY created_at DESC').all(req.user.id)
-    return res.json({ shipments: rows.map((s) => shipmentFor(req.user, s)) })
+    const rows = await db.prepare('SELECT * FROM shipments WHERE traveler_user_id=? ORDER BY created_at DESC').all(req.user.id)
+    return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
   }
   if (isOffice(req.user)) {
-    const rows = db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
-    return res.json({ shipments: rows.map((s) => shipmentFor(req.user, s)) })
+    const rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
+    return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
   }
   res.status(403).json({ error: 'لا تملك الصلاحية' })
 })
 
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const b = req.body
   let client_name = b.client_name || null
   let client_phone = b.client_phone || null
   let client_code = null
   if (b.client_code) {
-    const c = db.prepare('SELECT * FROM clients WHERE office_id=? AND code=?').get(req.user.office_id, String(b.client_code).toUpperCase())
+    const c = await db.prepare('SELECT * FROM clients WHERE office_id=? AND code=?').get(req.user.office_id, String(b.client_code).toUpperCase())
     if (!c) return res.status(400).json({ error: 'كود الزبون غير موجود' })
     client_code = c.code
     client_name = c.name
@@ -144,7 +145,7 @@ router.post('/', (req, res) => {
   const id = uid()
   const code = makeCode()
   const photos = (Array.isArray(b.photos) ? b.photos : []).map((p) => { try { return saveImage(p) } catch { return null } }).filter(Boolean)
-  db.prepare(
+  await db.prepare(
     `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
@@ -152,14 +153,14 @@ router.post('/', (req, res) => {
     b.city_china || null, b.city_algeria || null, client_mode, client_rate, weight_kg, pieces, weight_per_piece,
     round2(client_total), JSON.stringify(extra_fees), final, JSON.stringify(photos), b.expected_arrival || null, req.user.id
   )
-  initStages(id)
-  audit(req.user, 'shipment.create', 'shipment', id, { code })
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(id)) })
+  await initStages(id)
+  await audit(req.user, 'shipment.create', 'shipment', id, { code })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(id)) })
 })
 
-router.put('/:id', (req, res) => {
+router.put('/:id', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
   const b = req.body
   const client_mode = b.client_mode || s.client_mode
@@ -172,34 +173,34 @@ router.put('/:id', (req, res) => {
   const extra_fees = Array.isArray(b.extra_fees) ? b.extra_fees : JSON.parse(s.extra_fees || '[]')
   const fees = extra_fees.reduce((sum, f) => sum + (Number(f.amount) || 0), 0)
   const final = round2(client_total + fees)
-  db.prepare(
-    `UPDATE shipments SET client_name=?, client_phone=?, description=?, city_china=?, city_algeria=?, client_mode=?, client_rate=?, weight_kg=?, pieces=?, client_total=?, extra_fees=?, client_total_final=?, expected_arrival=?, updated_at=datetime('now') WHERE id=?`
+  await db.prepare(
+    `UPDATE shipments SET client_name=?, client_phone=?, description=?, city_china=?, city_algeria=?, client_mode=?, client_rate=?, weight_kg=?, pieces=?, client_total=?, extra_fees=?, client_total_final=?, expected_arrival=?, updated_at=now() WHERE id=?`
   ).run(
     b.client_name ?? s.client_name, b.client_phone ?? s.client_phone, b.description ?? s.description,
     b.city_china ?? s.city_china, b.city_algeria ?? s.city_algeria, client_mode, client_rate,
     weight_kg, pieces, round2(client_total), JSON.stringify(extra_fees), final,
     b.expected_arrival ?? s.expected_arrival, s.id
   )
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/claim', (req, res) => {
+router.post('/claim', async (req, res) => {
   if (req.user.role !== 'traveler') return res.status(403).json({ error: 'خاص بالمسافرين' })
   const code = String(req.body.traveler_code || '').toUpperCase()
-  const s = db.prepare('SELECT * FROM shipments WHERE traveler_code=?').get(code)
+  const s = await db.prepare('SELECT * FROM shipments WHERE traveler_code=?').get(code)
   if (!s) return res.status(404).json({ error: 'كود المسافر غير صحيح' })
   if (s.traveler_user_id && s.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الشحنة مرتبطة بمسافر آخر' })
-  db.prepare('UPDATE shipments SET traveler_user_id=? WHERE id=?').run(req.user.id, s.id)
-  audit(req.user, 'shipment.claim', 'shipment', s.id)
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await db.prepare('UPDATE shipments SET traveler_user_id=? WHERE id=?').run(req.user.id, s.id)
+  await audit(req.user, 'shipment.claim', 'shipment', s.id)
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/deliver-goods', (req, res) => {
+router.post('/:id/deliver-goods', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
   const { traveler_id, traveler_mode, traveler_rate } = req.body
-  const t = db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(traveler_id, req.user.office_id)
+  const t = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(traveler_id, req.user.office_id)
   if (!t) return res.status(400).json({ error: 'اختر مسافرًا من القائمة' })
   const mode = traveler_mode === 'per_piece' ? 'per_piece' : 'per_kg'
   const rate = Number(traveler_rate) || 0
@@ -207,16 +208,16 @@ router.post('/:id/deliver-goods', (req, res) => {
   if (mode === 'per_kg' && s.weight_kg) total = s.weight_kg * rate
   else if (mode === 'per_piece' && s.pieces) total = s.pieces * rate
   const travelerCode = makeCode('TR')
-  db.prepare(
-    `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, traveler_user_id=?, status='assigned', updated_at=datetime('now') WHERE id=?`
+  await db.prepare(
+    `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, traveler_user_id=?, status='assigned', updated_at=now() WHERE id=?`
   ).run(t.name, t.phone_china, t.phone_algeria, t.passport, t.passport_photo, t.wilaya, t.commune, t.neighborhood, mode, rate, round2(total), travelerCode, t.traveler_user_id || null, s.id)
-  audit(req.user, 'shipment.deliver_goods', 'shipment', s.id, { traveler: t.name })
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await audit(req.user, 'shipment.deliver_goods', 'shipment', s.id, { traveler: t.name })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/handover', (req, res) => {
+router.post('/:id/handover', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
   const b = req.body
   if (!b.traveler_name) return res.status(400).json({ error: 'أدخل اسم ولقب المسافر' })
@@ -228,30 +229,30 @@ router.post('/:id/handover', (req, res) => {
   let passportPhoto = null
   if (b.traveler_passport_photo) { try { passportPhoto = saveImage(b.traveler_passport_photo) } catch {} }
   const travelerCode = makeCode('TR')
-  db.prepare(
-    `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_departure_date=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, status='assigned', updated_at=datetime('now') WHERE id=?`
+  await db.prepare(
+    `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_departure_date=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, status='assigned', updated_at=now() WHERE id=?`
   ).run(
     b.traveler_name, b.traveler_phone_china || null, b.traveler_phone_algeria || null, b.traveler_passport || null,
     passportPhoto, b.traveler_wilaya || null, b.traveler_commune || null, b.traveler_neighborhood || null,
     b.traveler_departure_date || null, mode, rate, round2(total), travelerCode, s.id
   )
-  audit(req.user, 'shipment.handover', 'shipment', s.id, { traveler: b.traveler_name })
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await audit(req.user, 'shipment.handover', 'shipment', s.id, { traveler: b.traveler_name })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/status', (req, res) => {
+router.post('/:id/status', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
   const st = req.body.status
   if (!ALLOWED_STATUSES.includes(st)) return res.status(400).json({ error: 'حالة غير صحيحة' })
-  db.prepare("UPDATE shipments SET status=?, updated_at=datetime('now') WHERE id=?").run(st, s.id)
-  audit(req.user, 'shipment.status', 'shipment', s.id, { status: st })
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await db.prepare("UPDATE shipments SET status=?, updated_at=now() WHERE id=?").run(st, s.id)
+  await audit(req.user, 'shipment.status', 'shipment', s.id, { status: st })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/stage', (req, res) => {
-  const s = db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
+router.post('/:id/stage', async (req, res) => {
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
   if (!s) return res.status(404).json({ error: 'الشحنة غير موجودة' })
   const isOwner = isOffice(req.user) && s.office_id === req.user.office_id
   const isAssigned = req.user.role === 'traveler' && s.traveler_user_id === req.user.id
@@ -259,81 +260,81 @@ router.post('/:id/stage', (req, res) => {
   const { stage, status, photo, airport_difficulty } = req.body
   if (!STAGE_ORDER.includes(stage)) return res.status(400).json({ error: 'مرحلة غير صحيحة' })
   const done = status === 'done'
-  const existing = db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=? AND stage=?').get(s.id, stage)
+  const existing = await db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=? AND stage=?').get(s.id, stage)
   let savedPhoto = null
   if (photo) { try { savedPhoto = saveImage(photo) } catch {} }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
   const finalDifficulty = stage === 'algeria_airport' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null
   if (existing) {
-    db.prepare('UPDATE tracking_stages SET status=?, photo=?, airport_difficulty=?, done_at=? WHERE shipment_id=? AND stage=?')
+    await db.prepare('UPDATE tracking_stages SET status=?, photo=?, airport_difficulty=?, done_at=? WHERE shipment_id=? AND stage=?')
       .run(done ? 'done' : 'pending', finalPhoto, finalDifficulty, doneAt, s.id, stage)
   } else {
-    db.prepare('INSERT INTO tracking_stages (shipment_id, stage, status, photo, airport_difficulty, done_at) VALUES (?,?,?,?,?,?)')
+    await db.prepare('INSERT INTO tracking_stages (shipment_id, stage, status, photo, airport_difficulty, done_at) VALUES (?,?,?,?,?,?)')
       .run(s.id, stage, done ? 'done' : 'pending', finalPhoto, finalDifficulty, doneAt)
   }
-  audit(req.user, 'shipment.stage', 'shipment', s.id, { stage, done })
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await audit(req.user, 'shipment.stage', 'shipment', s.id, { stage, done })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/pay-traveler', (req, res) => {
+router.post('/:id/pay-traveler', async (req, res) => {
   if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
   if (!s.traveler_total) return res.status(400).json({ error: 'لا توجد أجرة مسافر بعد' })
-  db.prepare('UPDATE shipments SET paid_traveler=1 WHERE id=?').run(s.id)
-  db.prepare(
+  await db.prepare('UPDATE shipments SET paid_traveler=1 WHERE id=?').run(s.id)
+  await db.prepare(
     `INSERT INTO payments (id, office_id, shipment_id, kind, direction, amount, party_name, recorded_by) VALUES (?,?,?,?,?,?,?,?)`
   ).run(uid(), s.office_id, s.id, 'traveler_payout', 'out', s.traveler_total, s.traveler_name, req.user.id)
-  audit(req.user, 'shipment.pay_traveler', 'shipment', s.id)
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await audit(req.user, 'shipment.pay_traveler', 'shipment', s.id)
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/deliver', (req, res) => {
+router.post('/:id/deliver', async (req, res) => {
   if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
-  db.prepare("UPDATE shipments SET status='delivered', paid_client=1, updated_at=datetime('now') WHERE id=?").run(s.id)
-  db.prepare(
+  await db.prepare("UPDATE shipments SET status='delivered', paid_client=1, updated_at=now() WHERE id=?").run(s.id)
+  await db.prepare(
     `INSERT INTO payments (id, office_id, shipment_id, kind, direction, amount, party_name, recorded_by) VALUES (?,?,?,?,?,?,?,?)`
   ).run(uid(), s.office_id, s.id, 'client_payment', 'in', s.client_total_final, s.client_name, req.user.id)
-  audit(req.user, 'shipment.deliver', 'shipment', s.id)
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await audit(req.user, 'shipment.deliver', 'shipment', s.id)
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  db.prepare('DELETE FROM shipments WHERE id=? AND office_id=?').run(req.params.id, req.user.office_id)
+  await db.prepare('DELETE FROM shipments WHERE id=? AND office_id=?').run(req.params.id, req.user.office_id)
   res.json({ ok: true })
 })
 
-router.post('/:id/confirm-arrival', (req, res) => {
+router.post('/:id/confirm-arrival', async (req, res) => {
   if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
-  db.prepare("UPDATE shipments SET status='arrived', updated_at=datetime('now') WHERE id=?").run(s.id)
-  const existing = db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=? AND stage=?').get(s.id, 'arrived_office')
+  await db.prepare("UPDATE shipments SET status='arrived', updated_at=now() WHERE id=?").run(s.id)
+  const existing = await db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=? AND stage=?').get(s.id, 'arrived_office')
   const nowIso = new Date().toISOString()
   if (existing) {
-    db.prepare("UPDATE tracking_stages SET status='done', done_at=? WHERE shipment_id=? AND stage=?").run(nowIso, s.id, 'arrived_office')
+    await db.prepare("UPDATE tracking_stages SET status='done', done_at=? WHERE shipment_id=? AND stage=?").run(nowIso, s.id, 'arrived_office')
   } else {
-    db.prepare("INSERT INTO tracking_stages (shipment_id, stage, status, done_at) VALUES (?,?,?,?)").run(s.id, 'arrived_office', 'done', nowIso)
+    await db.prepare("INSERT INTO tracking_stages (shipment_id, stage, status, done_at) VALUES (?,?,?,?)").run(s.id, 'arrived_office', 'done', nowIso)
   }
-  audit(req.user, 'shipment.confirm_arrival', 'shipment', s.id)
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await audit(req.user, 'shipment.confirm_arrival', 'shipment', s.id)
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
-router.post('/:id/damage', (req, res) => {
+router.post('/:id/damage', async (req, res) => {
   if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = getOfficeShipment(req, res)
+  const s = await getOfficeShipment(req, res)
   if (!s) return
   const damaged_pieces = Number(req.body.damaged_pieces) || 0
   if (damaged_pieces <= 0) return res.status(400).json({ error: 'أدخل عدد القطع المتلفة' })
   const perPiece = s.client_mode === 'per_piece' ? (s.client_rate || 0) : ((s.client_rate || 0) * (s.weight_per_piece || 0))
   const damage_total = round2(damaged_pieces * perPiece)
-  db.prepare("UPDATE shipments SET damaged_pieces=?, damage_total=?, updated_at=datetime('now') WHERE id=?").run(damaged_pieces, damage_total, s.id)
-  audit(req.user, 'shipment.damage', 'shipment', s.id, { damaged_pieces, damage_total })
-  res.json({ shipment: shipmentFor(req.user, db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
+  await db.prepare("UPDATE shipments SET damaged_pieces=?, damage_total=?, updated_at=now() WHERE id=?").run(damaged_pieces, damage_total, s.id)
+  await audit(req.user, 'shipment.damage', 'shipment', s.id, { damaged_pieces, damage_total })
+  res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
 export default router

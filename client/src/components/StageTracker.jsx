@@ -19,7 +19,7 @@ function StageRow({ st, onConfirm, onUndo }) {
           {done && st.airport_difficulty && <Badge color={DIFF_COLOR[st.airport_difficulty] || 'gray'}>{DIFF[st.airport_difficulty]}</Badge>}
         </div>
         {done && st.done_at && <div className="small muted">{String(st.done_at).slice(0, 16).replace('T', ' ')}</div>}
-        {done && st.photo && <img src={`/uploads/${st.photo}`} alt="" style={{ maxWidth: 170, borderRadius: 8, marginTop: 4, display: 'block' }} />}
+        {done && st.photo && <img src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt="" style={{ maxWidth: 170, borderRadius: 8, marginTop: 4, display: 'block' }} />}
         {done ? (
           <button className="btn sm ghost" onClick={() => onUndo()}>تراجع</button>
         ) : (

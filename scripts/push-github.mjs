@@ -16,7 +16,7 @@ if (!TOKEN || !USER || !REPO) {
   process.exit(1)
 }
 
-const EXCLUDE = new Set(['node_modules', 'client/dist', 'data', '.npm-cache', '.git', '.github-token', 'cloudflared.exe'])
+const EXCLUDE = new Set(['node_modules', 'client/dist', 'public', 'data', '.npm-cache', '.git', '.github-token', 'cloudflared.exe'])
 
 function collect(dir, base) {
   const out = []

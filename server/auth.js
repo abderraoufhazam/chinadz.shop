@@ -11,13 +11,13 @@ export function signToken(user) {
   )
 }
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const h = req.headers.authorization || ''
   const token = h.startsWith('Bearer ') ? h.slice(7) : null
   if (!token) return res.status(401).json({ error: 'غير مصرح' })
   try {
     const payload = jwt.verify(token, JWT_SECRET)
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id)
+    const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id)
     if (!user) return res.status(401).json({ error: 'حساب غير موجود' })
     req.user = user
     next()

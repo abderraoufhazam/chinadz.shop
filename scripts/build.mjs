@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(__dirname, '..')
 
-mkdirSync(path.join(root, 'client', 'dist', 'assets'), { recursive: true })
-copyFileSync(path.join(root, 'client', 'src', 'styles.css'), path.join(root, 'client', 'dist', 'styles.css'))
+mkdirSync(path.join(root, 'public', 'assets'), { recursive: true })
+copyFileSync(path.join(root, 'client', 'src', 'styles.css'), path.join(root, 'public', 'styles.css'))
 
 const indexHtml = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -25,12 +25,12 @@ const indexHtml = `<!doctype html>
     <script type="module" src="/assets/app.js"></script>
   </body>
 </html>`
-writeFileSync(path.join(root, 'client', 'dist', 'index.html'), indexHtml)
+writeFileSync(path.join(root, 'public', 'index.html'), indexHtml)
 
 const esbuildArgs = [
   'client/src/main.jsx',
   '--bundle',
-  '--outfile=client/dist/assets/app.js',
+  '--outfile=public/assets/app.js',
   '--format=esm',
   '--platform=browser',
   '--jsx=automatic',
@@ -50,7 +50,7 @@ const winExe = path.join(root, 'node_modules', '@esbuild', 'win32-x64', 'esbuild
 try {
   await build({
     entryPoints: [path.join(root, 'client', 'src', 'main.jsx')],
-    outfile: path.join(root, 'client', 'dist', 'assets', 'app.js'),
+    outfile: path.join(root, 'public', 'assets', 'app.js'),
     bundle: true,
     format: 'esm',
     platform: 'browser',

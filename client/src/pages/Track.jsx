@@ -47,7 +47,7 @@ export default function Track() {
                         <div><span className={`badge ${DIFF_COLOR[st.airport_difficulty] || 'gray'}`}>حالة المطار: {DIFF[st.airport_difficulty]}</span></div>
                       )}
                       {done && st.done_at && <div className="when">{fmtTime(st.done_at)}</div>}
-                      {done && st.photo && <img src={`/uploads/${st.photo}`} alt={st.label} style={{ maxWidth: '100%', borderRadius: 8, marginTop: 6, display: 'block' }} />}
+                      {done && st.photo && <img src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt={st.label} style={{ maxWidth: '100%', borderRadius: 8, marginTop: 6, display: 'block' }} />}
                     </div>
                   </li>
                 )
