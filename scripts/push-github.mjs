@@ -16,16 +16,17 @@ if (!TOKEN || !USER || !REPO) {
   process.exit(1)
 }
 
-const EXCLUDE = new Set(['node_modules', 'dist', 'data', '.npm-cache', '.git', '.github-token', 'cloudflared.exe'])
+const EXCLUDE = new Set(['node_modules', 'client/dist', 'data', '.npm-cache', '.git', '.github-token', 'cloudflared.exe'])
 
 function collect(dir, base) {
   const out = []
   for (const name of fs.readdirSync(dir)) {
-    if (EXCLUDE.has(name)) continue
     const full = path.join(dir, name)
+    const rel = path.relative(base, full).split(path.sep).join('/')
+    if (EXCLUDE.has(rel)) continue
     const st = fs.statSync(full)
     if (st.isDirectory()) out.push(...collect(full, base))
-    else if (st.isFile()) out.push(path.relative(base, full).split(path.sep).join('/'))
+    else if (st.isFile()) out.push(rel)
   }
   return out
 }
