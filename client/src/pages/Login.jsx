@@ -53,6 +53,7 @@ export default function Login() {
   const [code, setCode] = useState(['', '', ''])
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [trackCode, setTrackCode] = useState('')
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [passport, setPassport] = useState('')
@@ -69,6 +70,11 @@ export default function Login() {
   const pickType = (t) => { setAccType(t); setRegStep(1); setErr(''); setOk('') }
   const gotoLogin = () => { setView('login'); setErr(''); setOk('') }
   const gotoRegister = () => { setView('register'); setRegStep(1); setAccType('traveler'); setErr(''); setOk('') }
+  const track = (e) => {
+    e.preventDefault()
+    const code = trackCode.trim().toUpperCase()
+    if (code) nav('/track/' + encodeURIComponent(code))
+  }
 
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
@@ -167,6 +173,17 @@ export default function Login() {
 
           <p className="small muted center" style={{ marginBottom: '0.5rem' }}>ليس لديك حساب بعد؟</p>
           <button className="btn outline" style={{ width: '100%' }} onClick={gotoRegister}>تسجيل جديد</button>
+
+          <div className="divider"><span>أو</span></div>
+
+          <div className="track-box">
+            <div className="track-title">📦 تتبع شحنتك</div>
+            <p className="small muted" style={{ margin: '0 0 0.6rem', textAlign: 'center' }}>أدخل كود السلعة لمعرفة مكانها الآن</p>
+            <form onSubmit={track} className="flex" style={{ gap: 8 }}>
+              <input className="input" dir="ltr" placeholder="CD-XXXXXXXX" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} required />
+              <button type="submit" className="btn primary" style={{ flex: 'none' }}>تتبع</button>
+            </form>
+          </div>
         </div>
       </div>
     )

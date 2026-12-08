@@ -193,3 +193,5 @@ tr:hover td { background: #fafbfc; }
 .acc-icon { font-size: 1.7rem; }
 .acc-title { font-weight: 700; font-size: 0.98rem; }
 .acc-desc { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+.track-box { background: #f8fafc; border: 1px dashed var(--border); border-radius: 12px; padding: 1rem; }
+.track-title { font-weight: 700; font-size: 0.98rem; text-align: center; margin-bottom: 0.2rem; }
