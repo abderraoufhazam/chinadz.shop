@@ -1,7 +1,0 @@
-services:
-  - type: web
-    name: chinadz
-    runtime: node
-    plan: free
-    buildCommand: npm install && npm run build
-    startCommand: npm run seed && npm start
