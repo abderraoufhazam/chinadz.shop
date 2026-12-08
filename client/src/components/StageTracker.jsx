@@ -5,41 +5,59 @@ import { Badge, ErrorBox, Modal, SuccessBox } from './ui'
 const DIFF = { very_easy: 'سهل جدًا', easy: 'سهل', medium: 'متوسط', somewhat_hard: 'صعيب نوعًا ما', hard: 'صعب' }
 const DIFF_COLOR = { very_easy: 'green', easy: 'green', medium: 'amber', somewhat_hard: 'red', hard: 'red' }
 
-function StageRow({ st, onConfirm, onUndo }) {
+function fmtTime(iso) {
+  if (!iso) return ''
+  try {
+    const d = new Date(iso)
+    if (isNaN(d.getTime())) return String(iso).slice(0, 16).replace('T', ' ')
+    return d.toLocaleString('ar-DZ', { dateStyle: 'medium', timeStyle: 'short' })
+  } catch {
+    return String(iso).slice(0, 16).replace('T', ' ')
+  }
+}
+
+function StageItem({ st, isCurrent, readOnly, onConfirm, onUndo }) {
   const [photo, setPhoto] = useState(null)
   const [difficulty, setDifficulty] = useState('')
   const done = st.status === 'done'
+  const cls = done ? 'done' : isCurrent ? 'current' : ''
 
   return (
-    <div className="flex" style={{ alignItems: 'flex-start', padding: '0.6rem 0', borderBottom: '1px solid var(--border)', gap: 10 }}>
-      <span style={{ fontSize: '1.2rem' }}>{done ? '✅' : '⬜'}</span>
-      <div style={{ flex: 1 }}>
-        <div className="between">
-          <b>{st.label}</b>
+    <div className={`stage-item ${cls}`}>
+      <span className="stage-dot">{done ? '✓' : ''}</span>
+      <div className="stage-content">
+        <div className="stage-head">
+          <span className="stage-label">{st.label}</span>
           {done && st.airport_difficulty && <Badge color={DIFF_COLOR[st.airport_difficulty] || 'gray'}>{DIFF[st.airport_difficulty]}</Badge>}
+          {isCurrent && !done && <Badge color="blue">المرحلة الحالية</Badge>}
         </div>
-        {done && st.done_at && <div className="small muted">{String(st.done_at).slice(0, 16).replace('T', ' ')}</div>}
-        {done && st.photo && <img src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt="" style={{ maxWidth: 170, borderRadius: 8, marginTop: 4, display: 'block' }} />}
-        {done ? (
-          <button className="btn sm ghost" onClick={() => onUndo()}>تراجع</button>
-        ) : (
-          <div className="flex" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+        {done && st.done_at && <div className="stage-time">✓ {fmtTime(st.done_at)}</div>}
+        {done && st.photo && <img className="stage-photo" src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt={st.label} />}
+
+        {!readOnly && !done && (
+          <div className="stage-edit">
             {st.stage === 'algeria_airport' && (
               <select className="input" style={{ width: 'auto', padding: '0.3rem 0.5rem', fontSize: '0.85rem' }} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
                 <option value="">حالة المطار…</option>
                 {Object.entries(DIFF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             )}
-            <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(r.result); r.readAsDataURL(f) }} />
+            <label className="btn sm" style={{ cursor: 'pointer' }}>
+              إرفاق صورة
+              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(r.result); r.readAsDataURL(f) }} />
+            </label>
             <button className="btn sm primary" onClick={() => onConfirm(photo, difficulty || undefined)}>تأكيد المرحلة</button>
           </div>
+        )}
+        {!readOnly && done && (
+          <button className="btn sm ghost" onClick={onUndo}>تراجع</button>
         )}
       </div>
     </div>
   )
 }
 
-export default function StageTracker({ shipment, onClose, onChanged }) {
+export default function StageTracker({ shipment, onClose, onChanged, readOnly }) {
   const [stages, setStages] = useState(shipment.stages || [])
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -51,18 +69,25 @@ export default function StageTracker({ shipment, onClose, onChanged }) {
       .catch((e) => setErr(e.response?.data?.error || 'خطأ'))
   }
 
+  const currentIdx = stages.findIndex((st) => st.status !== 'done')
+
   return (
-    <Modal title={`مسار التتبع — ${shipment.code}`} onClose={onClose} wide>
+    <Modal title={`مسار تتبع السلعة — ${shipment.code}`} onClose={onClose} wide>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
-      {stages.map((st) => (
-        <StageRow
-          key={st.stage}
-          st={st}
-          onConfirm={(photo, diff) => update(st.stage, 'done', photo, diff)}
-          onUndo={() => update(st.stage, 'pending')}
-        />
-      ))}
+      <div className="stage-timeline">
+        {stages.map((st, i) => (
+          <StageItem
+            key={st.stage}
+            st={st}
+            isCurrent={i === currentIdx}
+            readOnly={readOnly}
+            onConfirm={(photo, diff) => update(st.stage, 'done', photo, diff)}
+            onUndo={() => update(st.stage, 'pending')}
+          />
+        ))}
+      </div>
+      {readOnly && <div className="small muted center" style={{ marginTop: '0.5rem' }}>عرض فقط — المسافر هو من يحدّث المسار</div>}
     </Modal>
   )
 }

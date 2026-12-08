@@ -375,7 +375,7 @@ export default function ChinaOffice() {
         </Modal>
       )}
 
-      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} />}
+      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
     </>
   )
 }

@@ -96,7 +96,7 @@ export default function AlgeriaOffice() {
         </Modal>
       )}
 
-      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} />}
+      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
     </>
   )
 }

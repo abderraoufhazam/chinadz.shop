@@ -195,3 +195,19 @@ tr:hover td { background: #fafbfc; }
 .acc-desc { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
 .track-box { background: #f8fafc; border: 1px dashed var(--border); border-radius: 12px; padding: 1rem; }
 .track-title { font-weight: 700; font-size: 0.98rem; text-align: center; margin-bottom: 0.2rem; }
+
+/* ===== مسار التتبع الاحترافي (خط زمني) ===== */
+.stage-timeline { padding: 0.25rem 0; }
+.stage-item { position: relative; display: flex; gap: 0.9rem; padding-bottom: 1.1rem; }
+.stage-item::before { content: ''; position: absolute; right: 10px; top: 26px; bottom: 2px; width: 2px; background: #e2e8f0; }
+.stage-item:last-child::before { display: none; }
+.stage-dot { width: 22px; height: 22px; border-radius: 50%; background: #cbd5e1; color: #fff; display: grid; place-items: center; font-size: 0.72rem; font-weight: 800; flex: none; z-index: 1; margin-top: 1px; }
+.stage-item.done .stage-dot { background: var(--green); }
+.stage-item.current .stage-dot { background: var(--primary); box-shadow: 0 0 0 4px #dbeafe; }
+.stage-content { flex: 1; min-width: 0; }
+.stage-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.stage-label { font-weight: 700; font-size: 0.95rem; }
+.stage-item:not(.done):not(.current) .stage-label { color: var(--muted); }
+.stage-time { font-size: 0.78rem; color: var(--muted); margin-top: 1px; }
+.stage-photo { max-width: 180px; border-radius: 8px; margin-top: 0.45rem; display: block; border: 1px solid var(--border); }
+.stage-edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 0.45rem; }
