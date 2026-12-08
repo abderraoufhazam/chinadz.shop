@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react'
+import api from '../api'
+import { useAuth } from '../AuthContext'
+import { Badge, Card, Empty, ErrorBox, SuccessBox, fmt } from '../components/ui'
+import StageTracker from '../components/StageTracker'
+
+export default function TravelerHome() {
+  const { user } = useAuth()
+  const [list, setList] = useState([])
+  const [claimCode, setClaimCode] = useState('')
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
+  const [trackFor, setTrackFor] = useState(null)
+
+  const load = () => api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
+  useEffect(() => { load() }, [])
+
+  const claim = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try { await api.post('/shipments/claim', { traveler_code: claimCode }); setOk('تم ربط الشحنة بحسابك'); setClaimCode(''); load() }
+    catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  return (
+    <>
+      <h1>حساب المسافر</h1>
+
+      <Card>
+        <div className="between">
+          <h2 style={{ margin: 0 }}>بياناتي</h2>
+          <Badge color="blue" dir="ltr">{user?.member_code}</Badge>
+        </div>
+        <div className="grid grid-2 mt" style={{ fontSize: '0.92rem' }}>
+          <div>الاسم: <b>{user?.name || '—'}</b></div>
+          <div>رقم الجواز: <b dir="ltr">{user?.passport || '—'}</b></div>
+          <div>الهاتف: <b dir="ltr">{user?.phone || '—'}</b></div>
+          <div>البريد: <b dir="ltr">{user?.email || '—'}</b></div>
+        </div>
+        <div className="small muted mt">كود المسافر الخاص بك: <b dir="ltr">{user?.member_code}</b> — احتفظ به.</div>
+      </Card>
+
+      <Card style={{ marginTop: '0.8rem' }}>
+        <h2>ربط شحنة بكود المسافر</h2>
+        <p className="muted small">أدخل الكود الذي أعطاك إياه مكتب الصين (يبدأ بـ TR-).</p>
+        <form onSubmit={claim} className="flex">
+          <input className="input" dir="ltr" placeholder="TR-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value)} required />
+          <button className="btn primary">ربط</button>
+        </form>
+      </Card>
+      <ErrorBox>{err}</ErrorBox>
+      <SuccessBox>{ok}</SuccessBox>
+
+      <Card style={{ marginTop: '0.8rem' }}>
+        <h2>السلع التي سأوصّلها ({list.length})</h2>
+        {list.length === 0 ? <Empty text="لا شحنات بعد — اربط شحنة بالكود أعلاه" /> : (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>الكود</th><th>الوصف</th><th>الكمية</th><th>أجرتي</th><th>المسار</th><th></th></tr></thead>
+              <tbody>
+                {list.map((s) => (
+                  <tr key={s.id}>
+                    <td><b>{s.code}</b></td>
+                    <td>{s.description || '—'}</td>
+                    <td>{s.weight_kg ? s.weight_kg + ' كلغ' : s.pieces ? s.pieces + ' قطعة' : '—'}</td>
+                    <td className="money">{fmt(s.traveler_total || 0)}</td>
+                    <td>{s.city_china || '—'} ← {s.city_algeria || '—'}</td>
+                    <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>تحديث التتبع</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} />}
+    </>
+  )
+}

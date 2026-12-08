@@ -1,0 +1,116 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import bcrypt from 'bcryptjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+export const DATA_DIR = path.join(__dirname, '..', 'data')
+export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads')
+export const DB_PATH = path.join(DATA_DIR, 'chinadz.db')
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true })
+
+export const uid = () => crypto.randomUUID()
+
+export function makeCode(prefix = 'CD') {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let s = ''
+  for (let i = 0; i < 8; i++) s += chars[crypto.randomInt(chars.length)]
+  return prefix + '-' + s
+}
+
+export function makeSerialCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const group = () => Array.from({ length: 4 }, () => chars[crypto.randomInt(chars.length)]).join('')
+  return `${group()}-${group()}-${group()}`
+}
+
+export function makeClientCode() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+  const digits = '23456789'
+  return letters[crypto.randomInt(letters.length)] + letters[crypto.randomInt(letters.length)] + digits[crypto.randomInt(digits.length)] + digits[crypto.randomInt(digits.length)]
+}
+
+export const hashPassword = (pw) => bcrypt.hash(pw, 10)
+export const verifyPassword = (pw, hash) => bcrypt.compare(pw, hash)
+
+export const now = () => new Date().toISOString()
+
+export const STATUSES = {
+  received_china: 'مستلمة في مكتب الصين',
+  ready: 'جاهزة للتوصيل',
+  assigned: 'أُسندت لمسافر',
+  at_china_airport: 'مطار الصين',
+  in_flight: 'في الرحلة',
+  at_algeria_airport: 'مطار الجزائر',
+  customs: 'الجمارك',
+  en_route_office: 'في الطريق إلى المكتب',
+  arrived_office: 'وصلت مكتب الجزائر',
+  delivered: 'سُلّمت للزبون',
+  seized: 'محجوزة جمركيًا',
+  damaged: 'تالفة',
+  lost: 'مفقودة'
+}
+
+export const STATUS_ORDER = [
+  'received_china', 'ready', 'assigned', 'at_china_airport', 'in_flight',
+  'at_algeria_airport', 'customs', 'en_route_office', 'arrived_office', 'delivered'
+]
+
+export const statusLabel = (s) => STATUSES[s] || s
+
+export const SIMPLE_STATUSES = {
+  received_china: 'مستلمة في الصين',
+  assigned: 'أُسندت لمسافر',
+  in_transit: 'في الطريق',
+  arrived: 'وصلت مكتب الجزائر',
+  delivered: 'سُلّمت للزبون',
+  seized: 'محجوزة',
+  damaged: 'تالفة',
+  lost: 'مفقودة'
+}
+
+export const simpleStatusLabel = (s) => SIMPLE_STATUSES[s] || s
+
+export const STAGE_ORDER = ['china_office', 'china_airport', 'algeria_airport', 'customs', 'to_office', 'arrived_office']
+
+export const STAGE_LABELS = {
+  china_office: 'المكتب في الصين',
+  china_airport: 'المطار في الصين',
+  algeria_airport: 'المطار في الجزائر',
+  customs: 'تم اجتياز الجمارك',
+  to_office: 'من المطار إلى المكتب الجزائري',
+  arrived_office: 'وصلت مكتب الجزائر'
+}
+
+export const AIRPORT_DIFFICULTIES = {
+  very_easy: 'سهل جدًا',
+  easy: 'سهل',
+  medium: 'متوسط',
+  somewhat_hard: 'صعيب نوعًا ما',
+  hard: 'صعب'
+}
+
+export const PART_ROLES = {
+  traveler: 'المسافر',
+  client: 'الزبون',
+  manager: 'مدير المكتب',
+  staff: 'موظف المكتب',
+  admin: 'إدارة المنصة'
+}
+
+export function saveImage(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return null
+  const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/)
+  if (!m) return dataUrl
+  const ext = m[2] === 'png' ? 'png' : m[2] === 'webp' ? 'webp' : 'jpg'
+  const name = uid() + '.' + ext
+  const buf = Buffer.from(m[3], 'base64')
+  if (buf.length > 8 * 1024 * 1024) throw new Error('حجم الصورة كبير جدًا (الحد 8 ميغا)')
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), buf)
+  return name
+}
+
+export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100

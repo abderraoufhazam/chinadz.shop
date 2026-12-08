@@ -1,0 +1,8 @@
+node_modules/
+dist/
+/data/
+.npm-cache/
+cloudflared.exe
+.github-token
+*.log
+.DS_Store

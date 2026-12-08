@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { useAuth } from '../AuthContext'
+
+export const ROLE_LABELS = {
+  admin: 'إدارة المنصة',
+  manager: 'مدير مكتب',
+  staff: 'موظف مكتب',
+  traveler: 'مسافر',
+  client: 'زبون'
+}
+
+export const fmt = (n) => `${new Intl.NumberFormat('ar-DZ').format(Math.round(Number(n) || 0))} دج`
+
+export const fmtDate = (s) => {
+  if (!s) return '—'
+  const d = new Date(String(s).replace(' ', 'T'))
+  if (isNaN(d)) return s
+  return d.toLocaleDateString('ar-DZ', { year: 'numeric', month: 'long', day: 'numeric' })
+}
+
+export const statusColor = (s) => {
+  if (s === 'delivered') return 'green'
+  if (['seized', 'lost', 'damaged'].includes(s)) return 'red'
+  if (['in_transit', 'arrived'].includes(s)) return 'amber'
+  if (s === 'assigned') return 'blue'
+  return 'gray'
+}
+
+export function Require({ roles, children }) {
+  const { user } = useAuth()
+  if (!user || !roles.includes(user.role)) return <Navigate to="/" replace />
+  return children
+}
+
+export function Card({ children, style }) {
+  return <div className="card" style={style}>{children}</div>
+}
+
+export function Badge({ color = 'gray', children }) {
+  return <span className={`badge ${color}`}>{children}</span>
+}
+
+export function Stat({ label, value, color }) {
+  return (
+    <Card>
+      <div className="stat">
+        <span className="label">{label}</span>
+        <span className={`value ${color || ''}`}>{value}</span>
+      </div>
+    </Card>
+  )
+}
+
+export function Field({ label, children }) {
+  return <div className="field"><label>{label}</label>{children}</div>
+}
+
+export function Empty({ text = 'لا توجد بيانات بعد' }) {
+  return <div className="empty">{text}</div>
+}
+
+export function ErrorBox({ children }) {
+  if (!children) return null
+  return <div className="error-box">{children}</div>
+}
+
+export function SuccessBox({ children }) {
+  if (!children) return null
+  return <div className="success-box">{children}</div>
+}
+
+export function Modal({ title, onClose, children, wide }) {
+  return (
+    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${wide ? 'wide' : ''}`}>
+        <div className="modal-head">
+          <h2 style={{ margin: 0 }}>{title}</h2>
+          <button className="btn ghost" onClick={onClose}>✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Spinner() {
+  return <div className="loading-screen">جاري التحميل…</div>
+}
+
+export function RatingStars({ value = 0, onRate }) {
+  const [hover, setHover] = useState(0)
+  return (
+    <div className="flex" style={{ gap: 2 }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span
+          key={n}
+          onClick={() => onRate && onRate(n)}
+          onMouseEnter={() => onRate && setHover(n)}
+          onMouseLeave={() => setHover(0)}
+          style={{ cursor: onRate ? 'pointer' : 'default', fontSize: '1.3rem', color: n <= (hover || value || 0) ? '#f59e0b' : '#d1d5db' }}
+        >
+          ★
+        </span>
+      ))}
+    </div>
+  )
+}

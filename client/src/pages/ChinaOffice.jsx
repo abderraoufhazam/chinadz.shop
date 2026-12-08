@@ -1,0 +1,381 @@
+import { useEffect, useState } from 'react'
+import api from '../api'
+import { Badge, Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
+import ShipmentTable from '../components/ShipmentTable'
+import StageTracker from '../components/StageTracker'
+import WilayaCommune from '../components/WilayaCommune'
+
+const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_kg', client_rate: '' }
+const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
+const EMPTY_TRAVELER = { name: '', phone_china: '', phone_algeria: '', passport: '', passport_photo: null, wilaya: '', commune: '', neighborhood: '', traveler_code: '' }
+const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate: '' }
+
+export default function ChinaOffice() {
+  const [tab, setTab] = useState('goods')
+  const [list, setList] = useState([])
+  const [clients, setClients] = useState([])
+  const [travelers, setTravelers] = useState([])
+  const [showGoods, setShowGoods] = useState(false)
+  const [showClient, setShowClient] = useState(false)
+  const [showTraveler, setShowTraveler] = useState(false)
+  const [deliverFor, setDeliverFor] = useState(null)
+  const [result, setResult] = useState(null)
+  const [trackFor, setTrackFor] = useState(null)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
+  const [goods, setGoods] = useState(EMPTY_GOODS)
+  const [foundClient, setFoundClient] = useState(null)
+  const [client, setClient] = useState(EMPTY_CLIENT)
+  const [clientResult, setClientResult] = useState(null)
+  const [traveler, setTraveler] = useState(EMPTY_TRAVELER)
+  const [deliver, setDeliver] = useState(EMPTY_DELIVER)
+  const [algeriaOffices, setAlgeriaOffices] = useState([])
+  const [aoForm, setAoForm] = useState({ name: '', password: '' })
+
+  const load = () => {
+    api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
+    api.get('/directory/clients').then((r) => setClients(r.data.clients)).catch(() => {})
+    api.get('/directory/travelers').then((r) => setTravelers(r.data.travelers)).catch(() => {})
+    api.get('/directory/algeria-office').then((r) => setAlgeriaOffices(r.data.offices)).catch(() => {})
+  }
+  useEffect(() => { load() }, [])
+
+  const onTravPassport = (e) => {
+    const f = e.target.files[0]
+    if (!f) return
+    const r = new FileReader()
+    r.onload = () => setTraveler((t) => ({ ...t, passport_photo: r.result }))
+    r.readAsDataURL(f)
+  }
+
+  const lookupClient = async (code) => {
+    if (code.length !== 4) { setFoundClient(null); return }
+    try { const r = await api.get(`/directory/clients/${code}`); setFoundClient(r.data.client) }
+    catch { setFoundClient(null) }
+  }
+
+  const submitGoods = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try {
+      await api.post('/shipments', { client_code: goods.client_code, description: goods.description, pieces: goods.pieces || null, weight_per_piece: goods.weight_per_piece || null, client_mode: goods.client_mode, client_rate: Number(goods.client_rate) || 0 })
+      setOk('تمت إضافة السلعة'); setShowGoods(false); setGoods(EMPTY_GOODS); setFoundClient(null); load()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const submitClient = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try {
+      const r = await api.post('/directory/clients', client)
+      setClientResult(r.data.client); setShowClient(false); setClient(EMPTY_CLIENT); load()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const submitTraveler = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try {
+      await api.post('/directory/travelers', traveler)
+      setOk('تمت إضافة المسافر'); setShowTraveler(false); setTraveler(EMPTY_TRAVELER); load()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const submitDeliver = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try {
+      const r = await api.post(`/shipments/${deliverFor.id}/deliver-goods`, { ...deliver, traveler_rate: Number(deliver.traveler_rate) || 0 })
+      setResult(r.data.shipment); setDeliverFor(null); setDeliver(EMPTY_DELIVER); load()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const submitAo = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try {
+      await api.post('/directory/algeria-office', aoForm)
+      setOk('تم إرسال طلب المكتب الجزائري — بانتظار موافقة الإدارة'); setAoForm({ name: '', password: '' }); load()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const setStatus = (id, status) => api.post(`/shipments/${id}/status`, { status }).then(load).catch(() => {})
+  const removeShipment = (id) => { if (window.confirm('حذف الشحنة؟')) api.delete(`/shipments/${id}`).then(load).catch(() => {}) }
+  const removeClient = (id) => { if (window.confirm('حذف الزبون؟')) api.delete(`/directory/clients/${id}`).then(load).catch(() => {}) }
+  const removeTraveler = (id) => { if (window.confirm('حذف المسافر؟')) api.delete(`/directory/travelers/${id}`).then(load).catch(() => {}) }
+
+  const pieces = Number(goods.pieces) || 0
+  const wpp = Number(goods.weight_per_piece) || 0
+  const totalWeight = pieces && wpp ? pieces * wpp : 0
+  const rate = Number(goods.client_rate) || 0
+  const totalPrice = goods.client_mode === 'per_kg' ? totalWeight * rate : pieces * rate
+
+  const actions = (s) => (
+    <>
+      <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
+      {s.status === 'received_china' && (
+        <>
+          <button className="btn sm primary" onClick={() => setDeliverFor(s)}>توصيل السلعة</button>
+          <button className="btn sm danger" onClick={() => removeShipment(s.id)}>حذف</button>
+        </>
+      )}
+      {s.status === 'assigned' && <button className="btn sm green" onClick={() => setStatus(s.id, 'in_transit')}>في الطريق ✈</button>}
+    </>
+  )
+
+  return (
+    <>
+      <div className="between mb">
+        <h1>مكتب الصين</h1>
+        <div className="tabs" style={{ margin: 0 }}>
+          <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
+          <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
+          <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
+          <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
+        </div>
+      </div>
+      <ErrorBox>{err}</ErrorBox>
+      <SuccessBox>{ok}</SuccessBox>
+
+      {tab === 'goods' && (
+        <>
+          <div className="between mb">
+            <h2>سلع المكتب ({list.length})</h2>
+            <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>
+          </div>
+          <Card>
+            {list.length === 0 ? <Empty text="لا سلع بعد" /> : <ShipmentTable rows={list} actions={actions} />}
+          </Card>
+        </>
+      )}
+
+      {tab === 'clients' && (
+        <>
+          <div className="between mb">
+            <h2>الزبائن ({clients.length})</h2>
+            <button className="btn primary" onClick={() => setShowClient(true)}>+ إضافة زبون</button>
+          </div>
+          <Card>
+            {clients.length === 0 ? <Empty text="لا زبائن بعد" /> : (
+              <div className="table-wrap"><table>
+                <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>رقم التعريف</th><th>الولاية</th><th>البلدية</th><th></th></tr></thead>
+                <tbody>
+                  {clients.map((c) => (
+                    <tr key={c.id}>
+                      <td><Badge color="blue" dir="ltr">{c.code}</Badge></td>
+                      <td><b>{c.name}</b></td>
+                      <td dir="ltr">{c.phone || '—'}</td>
+                      <td dir="ltr">{c.national_id || '—'}</td>
+                      <td>{c.wilaya || '—'}</td>
+                      <td>{c.commune || '—'}</td>
+                      <td><button className="btn sm danger" onClick={() => removeClient(c.id)}>حذف</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            )}
+          </Card>
+        </>
+      )}
+
+      {tab === 'travelers' && (
+        <>
+          <div className="between mb">
+            <h2>المسافرون ({travelers.length})</h2>
+            <button className="btn primary" onClick={() => setShowTraveler(true)}>+ إضافة مسافر</button>
+          </div>
+          <Card>
+            {travelers.length === 0 ? <Empty text="لا مسافرين بعد" /> : (
+              <div className="table-wrap"><table>
+                <thead><tr><th>الاسم</th><th>هاتف الصين</th><th>هاتف الجزائر</th><th>الجواز</th><th>الولاية</th><th>البلدية</th><th>الحي</th><th></th></tr></thead>
+                <tbody>
+                  {travelers.map((t) => (
+                    <tr key={t.id}>
+                      <td><b>{t.name}</b></td>
+                      <td dir="ltr">{t.phone_china || '—'}</td>
+                      <td dir="ltr">{t.phone_algeria || '—'}</td>
+                      <td dir="ltr">{t.passport || '—'}</td>
+                      <td>{t.wilaya || '—'}</td>
+                      <td>{t.commune || '—'}</td>
+                      <td>{t.neighborhood || '—'}</td>
+                      <td><button className="btn sm danger" onClick={() => removeTraveler(t.id)}>حذف</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            )}
+          </Card>
+        </>
+      )}
+
+      {/* ===== المكتب الجزائري ===== */}
+      {tab === 'algeria' && (
+        <>
+          <div className="between mb"><h2>المكتب الجزائري</h2></div>
+          <Card>
+            <h3>إضافة مكتب جزائري</h3>
+            <form onSubmit={submitAo} className="row" style={{ alignItems: 'flex-end' }}>
+              <Field label="اسم المكتب"><input className="input" value={aoForm.name} onChange={(e) => setAoForm({ ...aoForm, name: e.target.value })} required /></Field>
+              <Field label="كلمة السر"><input className="input" type="password" value={aoForm.password} onChange={(e) => setAoForm({ ...aoForm, password: e.target.value })} required minLength={6} /></Field>
+              <button className="btn primary">إضافة المكتب</button>
+            </form>
+          </Card>
+          <Card style={{ marginTop: '0.8rem' }}>
+            <h3>المكاتب الجزائرية المسجّلة ({algeriaOffices.length})</h3>
+            {algeriaOffices.length === 0 ? <Empty text="لا مكاتب جزائرية بعد" /> : (
+              <div className="table-wrap"><table>
+                <thead><tr><th>الاسم</th><th>الحالة</th></tr></thead>
+                <tbody>
+                  {algeriaOffices.map((o) => (
+                    <tr key={o.id}><td><b>{o.name}</b></td><td>{o.status === 'pending' ? <Badge color="amber">بانتظار الموافقة</Badge> : o.status === 'active' ? <Badge color="green">نشط</Badge> : <Badge color="red">مرفوض</Badge>}</td></tr>
+                  ))}
+                </tbody>
+              </table></div>
+            )}
+          </Card>
+        </>
+      )}
+
+      {/* ===== إضافة سلعة ===== */}
+      {showGoods && (
+        <Modal title="إضافة سلعة" onClose={() => setShowGoods(false)} wide>
+          <ErrorBox>{err}</ErrorBox>
+          <form onSubmit={submitGoods}>
+            <Field label="كود الزبون">
+              <input className="input" dir="ltr" style={{ maxWidth: 160, textAlign: 'center', letterSpacing: 2 }} placeholder="مثال AC58" maxLength={4} value={goods.client_code} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); setGoods({ ...goods, client_code: v }); lookupClient(v) }} />
+              {foundClient && <div className="small" style={{ color: 'var(--green)' }}>✓ {foundClient.name} • {foundClient.phone || '—'}</div>}
+              {goods.client_code.length === 4 && !foundClient && <div className="small" style={{ color: 'var(--red)' }}>الزبون غير موجود</div>}
+            </Field>
+            <Field label="اسم السلعة"><input className="input" value={goods.description} onChange={(e) => setGoods({ ...goods, description: e.target.value })} required /></Field>
+            <div className="row">
+              <Field label="عدد القطع"><input className="input" type="number" value={goods.pieces} onChange={(e) => setGoods({ ...goods, pieces: e.target.value })} /></Field>
+              <Field label="وزن القطعة الواحدة (كلغ)"><input className="input" type="number" step="0.01" value={goods.weight_per_piece} onChange={(e) => setGoods({ ...goods, weight_per_piece: e.target.value })} /></Field>
+              <Field label="الوزن الإجمالي (تلقائي)"><input className="input" value={totalWeight ? totalWeight + ' كلغ' : ''} readOnly disabled /></Field>
+            </div>
+            <div className="row">
+              <Field label="التسعير">
+                <select className="input" value={goods.client_mode} onChange={(e) => setGoods({ ...goods, client_mode: e.target.value })}>
+                  <option value="per_kg">بالكيلوغرام</option>
+                  <option value="per_piece">بالقطعة</option>
+                </select>
+              </Field>
+              <Field label={goods.client_mode === 'per_kg' ? 'السعر المتفق عليه (دج/كلغ)' : 'السعر المتفق عليه (دج/قطعة)'}><input className="input" type="number" value={goods.client_rate} onChange={(e) => setGoods({ ...goods, client_rate: e.target.value })} /></Field>
+              <Field label="السعر الإجمالي (تلقائي)"><input className="input" value={totalPrice ? fmt(totalPrice) : ''} readOnly disabled /></Field>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setShowGoods(false)}>إلغاء</button>
+              <button className="btn primary">تأكيد إضافة السلعة</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===== إضافة زبون ===== */}
+      {showClient && (
+        <Modal title="إضافة زبون" onClose={() => setShowClient(false)} wide>
+          <ErrorBox>{err}</ErrorBox>
+          <form onSubmit={submitClient}>
+            <div className="row">
+              <Field label="اسم ولقب الزبون"><input className="input" value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} required /></Field>
+              <Field label="رقم الهاتف"><input className="input" dir="ltr" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} /></Field>
+            </div>
+            <Field label="رقم بطاقة التعريف الوطني أو رخصة السياقة"><input className="input" dir="ltr" value={client.national_id} onChange={(e) => setClient({ ...client, national_id: e.target.value })} /></Field>
+            <div className="row">
+              <WilayaCommune wilaya={client.wilaya} commune={client.commune} onWilaya={(v) => setClient({ ...client, wilaya: v })} onCommune={(v) => setClient({ ...client, commune: v })} />
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setShowClient(false)}>إلغاء</button>
+              <button className="btn primary">تأكيد إضافة الزبون</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===== إضافة مسافر ===== */}
+      {showTraveler && (
+        <Modal title="إضافة مسافر جديد" onClose={() => setShowTraveler(false)} wide>
+          <ErrorBox>{err}</ErrorBox>
+          <form onSubmit={submitTraveler}>
+            <div className="row">
+              <Field label="اسم ولقب المسافر"><input className="input" value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} required /></Field>
+              <Field label="رقم الهاتف الصيني"><input className="input" dir="ltr" value={traveler.phone_china} onChange={(e) => setTraveler({ ...traveler, phone_china: e.target.value })} /></Field>
+              <Field label="رقم الهاتف الجزائري"><input className="input" dir="ltr" value={traveler.phone_algeria} onChange={(e) => setTraveler({ ...traveler, phone_algeria: e.target.value })} /></Field>
+            </div>
+            <div className="row">
+              <Field label="رقم جواز السفر"><input className="input" dir="ltr" value={traveler.passport} onChange={(e) => setTraveler({ ...traveler, passport: e.target.value })} /></Field>
+              <Field label="صورة جواز السفر (اختياري)"><input type="file" accept="image/*" onChange={onTravPassport} className="input" /></Field>
+            </div>
+            <Field label="كود المسافر (TRV-) — اختياري للربط بحسابه"><input className="input" dir="ltr" value={traveler.traveler_code} onChange={(e) => setTraveler({ ...traveler, traveler_code: e.target.value.toUpperCase() })} /></Field>
+            <div className="row">
+              <WilayaCommune wilaya={traveler.wilaya} commune={traveler.commune} onWilaya={(v) => setTraveler({ ...traveler, wilaya: v })} onCommune={(v) => setTraveler({ ...traveler, commune: v })} />
+              <Field label="الحي"><input className="input" value={traveler.neighborhood} onChange={(e) => setTraveler({ ...traveler, neighborhood: e.target.value })} /></Field>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setShowTraveler(false)}>إلغاء</button>
+              <button className="btn primary">تأكيد إضافة مسافر جديد</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===== توصيل السلعة ===== */}
+      {deliverFor && (
+        <Modal title={`توصيل السلعة — ${deliverFor.code}`} onClose={() => setDeliverFor(null)}>
+          <ErrorBox>{err}</ErrorBox>
+          <form onSubmit={submitDeliver}>
+            <Field label="المسافر">
+              <select className="input" value={deliver.traveler_id} onChange={(e) => setDeliver({ ...deliver, traveler_id: e.target.value })} required>
+                <option value="">اختر مسافرًا من القائمة…</option>
+                {travelers.map((t) => <option key={t.id} value={t.id}>{t.name} {t.phone_algeria || t.phone_china ? `• ${t.phone_algeria || t.phone_china}` : ''}</option>)}
+              </select>
+            </Field>
+            <div className="row">
+              <Field label="التسعير">
+                <select className="input" value={deliver.traveler_mode} onChange={(e) => setDeliver({ ...deliver, traveler_mode: e.target.value })}>
+                  <option value="per_kg">بالكيلوغرام</option>
+                  <option value="per_piece">بالقطعة</option>
+                </select>
+              </Field>
+              <Field label="السعر المتفق عليه (دج)"><input className="input" type="number" value={deliver.traveler_rate} onChange={(e) => setDeliver({ ...deliver, traveler_rate: e.target.value })} required /></Field>
+            </div>
+            <div className="small muted mb">ستظهر السلعة تلقائيًا في حساب المسافر (إن كان مربوطًا بكوده).</div>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setDeliverFor(null)}>إلغاء</button>
+              <button className="btn primary">تأكيد التوصيل</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===== نتيجة توليد الكودين ===== */}
+      {result && (
+        <Modal title="تم استلام المسافر" onClose={() => setResult(null)}>
+          <SuccessBox>تم التأكيد وتوليد الكودين</SuccessBox>
+          <div className="grid grid-2">
+            <Card style={{ textAlign: 'center' }}>
+              <div className="small muted">كود السلعة — يُعطى لصاحب السلعة</div>
+              <h2 style={{ margin: '0.3rem 0' }} dir="ltr">{result.code}</h2>
+              <button className="btn sm" onClick={() => navigator.clipboard?.writeText(result.code)}>نسخ</button>
+            </Card>
+            <Card style={{ textAlign: 'center' }}>
+              <div className="small muted">كود المسافر — يُعطى للمسافر</div>
+              <h2 style={{ margin: '0.3rem 0' }} dir="ltr">{result.traveler_code}</h2>
+              <button className="btn sm" onClick={() => navigator.clipboard?.writeText(result.traveler_code)}>نسخ</button>
+            </Card>
+          </div>
+          <div className="modal-actions"><button className="btn primary" onClick={() => setResult(null)}>تم</button></div>
+        </Modal>
+      )}
+
+      {/* ===== نتيجة إضافة زبون ===== */}
+      {clientResult && (
+        <Modal title="تمت إضافة الزبون" onClose={() => setClientResult(null)}>
+          <SuccessBox>تمت إضافة الزبون — احفظ كوده</SuccessBox>
+          <div style={{ textAlign: 'center' }}>
+            <div className="small muted">كود الزبون</div>
+            <h2 style={{ margin: '0.3rem 0', letterSpacing: 3 }} dir="ltr">{clientResult.code}</h2>
+            <button className="btn sm" onClick={() => navigator.clipboard?.writeText(clientResult.code)}>نسخ</button>
+          </div>
+          <div className="modal-actions"><button className="btn primary" onClick={() => setClientResult(null)}>تم</button></div>
+        </Modal>
+      )}
+
+      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} />}
+    </>
+  )
+}
