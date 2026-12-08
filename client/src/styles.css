@@ -173,3 +173,23 @@ tr:hover td { background: #fafbfc; }
 
 .stars { color: #f59e0b; letter-spacing: 1px; }
 .money { font-weight: 700; }
+
+/* ===== Login page (professional) ===== */
+.brand-name { font-weight: 800; font-size: 1.35rem; line-height: 1.2; }
+.brand-sub { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+.center { text-align: center; }
+.divider { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0; color: var(--muted); }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.divider span { font-size: 0.8rem; }
+.btn.outline { border-color: var(--primary); color: var(--primary); background: #fff; }
+.btn.outline:hover { background: #eef4ff; }
+.google-btn { border: 1px solid var(--border); background: #fff; text-decoration: none; }
+.google-btn:hover { background: #f8fafc; }
+.g-logo { color: #4285F4; font-weight: 900; font-size: 1.2rem; }
+.acc-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1rem; }
+.acc-card { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 1rem 0.5rem; border: 2px solid var(--border); border-radius: 12px; background: #fff; cursor: pointer; text-align: center; transition: all .12s; }
+.acc-card:hover { border-color: #cbd5e1; }
+.acc-card.active { border-color: var(--primary); background: #eef4ff; }
+.acc-icon { font-size: 1.7rem; }
+.acc-title { font-weight: 700; font-size: 0.98rem; }
+.acc-desc { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
