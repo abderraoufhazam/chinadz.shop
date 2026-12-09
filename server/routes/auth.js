@@ -96,7 +96,7 @@ router.post('/login', async (req, res) => {
 router.get('/google', (req, res) => {
   if (!GOOGLE_CLIENT_ID) return res.status(500).send('Google login غير مُهيّأ — أضف GOOGLE_CLIENT_ID في server/config.js')
   const redirect = `${BASE_URL}/api/auth/google/callback`
-  const url = 'https://accounts.google.com/o/oauth/v2/auth?' + new URLSearchParams({
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: redirect,
     response_type: 'code',
