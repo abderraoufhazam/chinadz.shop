@@ -34,7 +34,7 @@ export default function AlgeriaOffice() {
 
   const perPiecePrice = (s) => (s.original_rate != null && s.original_rate > 0) ? s.original_rate : (s.client_mode === 'per_piece' ? (s.client_rate || 0) : ((s.client_rate || 0) * (s.weight_per_piece || 0)))
 
-  const arriving = list.filter((s) => ['in_transit', 'arrived'].includes(s.status))
+  const arriving = list.filter((s) => ['assigned', 'in_transit', 'arrived'].includes(s.status))
   const done = list.filter((s) => ['delivered', 'seized', 'damaged', 'lost'].includes(s.status))
 
   const actions = (s) => (
@@ -42,7 +42,7 @@ export default function AlgeriaOffice() {
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
       {(s.client_total_final > 0 || s.client_total > 0) && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'client' })}>فاتورة الزبون</button>}
       {s.traveler_total > 0 && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'traveler' })}>فاتورة المسافر</button>}
-      {s.status === 'in_transit' && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>تم توصيل</button>}
+      {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>تم توصيل</button>}
       {s.status === 'arrived' && (
         <>
           {s.traveler_total > 0 && !s.paid_traveler && <button className="btn sm" onClick={() => payTraveler(s.id)}>دفع أجرة المسافر</button>}
