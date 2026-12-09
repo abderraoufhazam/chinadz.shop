@@ -174,7 +174,7 @@ router.get('/google/callback', async (req, res) => {
     if (!email) return res.redirect('/login')
     if (intent.mode === 'register') {
       const regToken = jwt.sign({ email, name: info.name || '', type: intent.type }, JWT_SECRET, { expiresIn: '15m' })
-      return res.redirect(`/?google_reg=${encodeURIComponent(regToken)}`)
+      return res.redirect(`/login?google_reg=${encodeURIComponent(regToken)}`)
     }
     let user = await db.prepare('SELECT * FROM users WHERE email=?').get(email)
     if (!user) {
