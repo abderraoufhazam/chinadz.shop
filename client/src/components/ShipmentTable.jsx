@@ -5,16 +5,14 @@ export default function ShipmentTable({ rows, actions, onRowClick }) {
   const { showPrices } = usePrices()
   return (
     <div className="table-wrap">
-      <table>
+      <table className="ship-table">
         <thead>
           <tr>
             <th>الرقم</th>
-            <th>الوصف</th>
-            <th>الزبون</th>
+            <th>السلعة / الزبون</th>
             <th>الكمية</th>
             <th>سعر الزبون</th>
-            <th>المسافر</th>
-            <th>أجرة المسافر</th>
+            <th>المسافر / الأجرة</th>
             <th>الحالة</th>
             <th></th>
           </tr>
@@ -28,17 +26,24 @@ export default function ShipmentTable({ rows, actions, onRowClick }) {
               title={onRowClick ? 'اضغط لعرض التفاصيل' : undefined}
             >
               <td>
-                <b>{s.code}</b>
-                {s.traveler_code && <div className="small muted" dir="ltr">{s.traveler_code}</div>}
+                <span className="code-chip" dir="ltr">{s.code}</span>
+                {s.traveler_code && <div className="small muted" dir="ltr" style={{ marginTop: 2 }}>{s.traveler_code}</div>}
               </td>
-              <td>{s.description || '—'}</td>
-              <td>{s.client_name || '—'}</td>
-              <td>{s.weight_kg ? s.weight_kg + ' كلغ' : s.pieces ? s.pieces + ' قطعة' : '—'}</td>
-              <td className="money">{showPrices ? fmt(s.client_total_final) : '••••'}</td>
-              <td>{s.traveler_name || '—'}</td>
-              <td className="money">{s.traveler_total ? (showPrices ? fmt(s.traveler_total) : '••••') : '—'}</td>
+              <td>
+                <div className="g-name">{s.description || '—'}</div>
+                <div className="small muted">{s.client_name || '—'}</div>
+              </td>
+              <td>
+                <div>{s.pieces ? `${s.pieces} قطعة` : '—'}</div>
+                {s.weight_kg ? <div className="small muted">{s.weight_kg} كلغ</div> : null}
+              </td>
+              <td><span className="money-strong">{showPrices ? fmt(s.client_total_final) : '••••'}</span></td>
+              <td>
+                <div>{s.traveler_name || '—'}</div>
+                {s.traveler_total ? <div className="money-green">{showPrices ? fmt(s.traveler_total) : '••••'}</div> : null}
+              </td>
               <td><Badge color={statusColor(s.status)}>{s.status_label}</Badge></td>
-              <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>{actions ? actions(s) : null}</td>
+              <td onClick={(e) => e.stopPropagation()} className="actions-cell">{actions ? actions(s) : null}</td>
             </tr>
           ))}
         </tbody>

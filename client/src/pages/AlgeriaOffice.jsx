@@ -42,8 +42,6 @@ export default function AlgeriaOffice() {
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
-      {(s.client_total_final > 0 || s.client_total > 0) && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'client' })}>فاتورة الزبون</button>}
-      {s.traveler_total > 0 && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'traveler' })}>فاتورة المسافر</button>}
       {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>تم توصيل</button>}
       {s.status === 'arrived' && (
         <>

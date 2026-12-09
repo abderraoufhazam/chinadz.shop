@@ -145,8 +145,6 @@ export default function ChinaOffice() {
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
       <button className="btn sm" onClick={() => setGoodsEdit({ id: s.id, code: s.code, description: s.description || '', pieces: s.pieces || '', weight_per_piece: s.weight_per_piece || '', client_mode: s.client_mode || 'per_piece', client_rate: s.client_rate || '', original_rate: s.original_rate || '' })}>تعديل</button>
-      {(s.client_total_final > 0 || s.client_total > 0) && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'client' })}>فاتورة الزبون</button>}
-      {s.traveler_total > 0 && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'traveler' })}>فاتورة المسافر</button>}
       {s.status === 'received_china' && (
         <>
           <button className="btn sm primary" onClick={() => setDeliverFor(s)}>توصيل السلعة</button>
