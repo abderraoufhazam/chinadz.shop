@@ -60,6 +60,7 @@ async function shipmentFor(user, s) {
       client_code: s.client_code,
       client_mode: s.client_mode,
       client_rate: s.client_rate,
+      original_rate: s.original_rate,
       client_total: s.client_total,
       client_total_final: s.client_total_final,
       extra_fees: JSON.parse(s.extra_fees || '[]'),
@@ -136,6 +137,7 @@ router.post('/', async (req, res) => {
   if (!weight_kg && pieces && weight_per_piece) weight_kg = round2(pieces * weight_per_piece)
   const client_mode = b.client_mode === 'per_piece' ? 'per_piece' : 'per_kg'
   const client_rate = Number(b.client_rate) || 0
+  const original_rate = b.original_rate ? Number(b.original_rate) : null
   let client_total = 0
   if (client_mode === 'per_kg' && weight_kg) client_total = weight_kg * client_rate
   else if (client_mode === 'per_piece' && pieces) client_total = pieces * client_rate
@@ -146,11 +148,11 @@ router.post('/', async (req, res) => {
   const code = makeCode()
   const photos = (Array.isArray(b.photos) ? b.photos : []).map((p) => { try { return saveImage(p) } catch { return null } }).filter(Boolean)
   await db.prepare(
-    `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id, code, req.user.office_id, null, client_code, client_name, client_phone, b.description || null,
-    b.city_china || null, b.city_algeria || null, client_mode, client_rate, weight_kg, pieces, weight_per_piece,
+    b.city_china || null, b.city_algeria || null, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece,
     round2(client_total), JSON.stringify(extra_fees), final, JSON.stringify(photos), b.expected_arrival || null, req.user.id
   )
   await initStages(id)
@@ -329,7 +331,9 @@ router.post('/:id/damage', async (req, res) => {
   if (!s) return
   const damaged_pieces = Number(req.body.damaged_pieces) || 0
   if (damaged_pieces <= 0) return res.status(400).json({ error: 'أدخل عدد القطع المتلفة' })
-  const perPiece = s.client_mode === 'per_piece' ? (s.client_rate || 0) : ((s.client_rate || 0) * (s.weight_per_piece || 0))
+  const perPiece = s.original_rate != null && s.original_rate > 0
+    ? s.original_rate
+    : (s.client_mode === 'per_piece' ? (s.client_rate || 0) : ((s.client_rate || 0) * (s.weight_per_piece || 0)))
   const damage_total = round2(damaged_pieces * perPiece)
   await db.prepare("UPDATE shipments SET damaged_pieces=?, damage_total=?, updated_at=now() WHERE id=?").run(damaged_pieces, damage_total, s.id)
   await audit(req.user, 'shipment.damage', 'shipment', s.id, { damaged_pieces, damage_total })

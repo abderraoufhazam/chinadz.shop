@@ -26,6 +26,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
           <Row k="كود الزبون" v={s.client_code} ltr />
           <Row k="نوع التسعير" v={s.client_mode === 'per_piece' ? 'بالقطعة' : 'بالكيلوغرام'} />
           <Row k="سعر الوحدة" v={fmt(s.client_rate || 0)} />
+          {s.original_rate ? <Row k="سعر القطعة الأصلي (تعويض)" v={fmt(s.original_rate)} /> : null}
           <Row k="الإجمالي" v={fmt(s.client_total || 0)} />
           {fees.length > 0 && <Row k="رسوم إضافية" v={fees.map((f) => `${f.label}: ${fmt(f.amount)}`).join(' • ')} />}
           <Row k="الإجمالي النهائي" v={fmt(s.client_total_final || 0)} strong />

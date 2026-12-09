@@ -7,7 +7,7 @@ import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
 
-const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '' }
+const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '', original_rate: '' }
 const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
 const EMPTY_TRAVELER = { name: '', phone_china: '', phone_algeria: '', passport: '', passport_photo: null, wilaya: '', commune: '', neighborhood: '', traveler_code: '' }
 const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate: '' }
@@ -61,7 +61,7 @@ export default function ChinaOffice() {
   const submitGoods = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try {
-      await api.post('/shipments', { client_code: goods.client_code, description: goods.description, pieces: goods.pieces || null, weight_per_piece: goods.weight_per_piece || null, client_mode: goods.client_mode, client_rate: Number(goods.client_rate) || 0 })
+      await api.post('/shipments', { client_code: goods.client_code, description: goods.description, pieces: goods.pieces || null, weight_per_piece: goods.weight_per_piece || null, client_mode: goods.client_mode, client_rate: Number(goods.client_rate) || 0, original_rate: Number(goods.original_rate) || 0 })
       setOk('تمت إضافة السلعة'); setShowGoods(false); setGoods(EMPTY_GOODS); setFoundClient(null); load()
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
@@ -108,6 +108,8 @@ export default function ChinaOffice() {
   const totalWeight = pieces && wpp ? pieces * wpp : 0
   const rate = Number(goods.client_rate) || 0
   const totalPrice = goods.client_mode === 'per_kg' ? totalWeight * rate : pieces * rate
+  const originalRate = Number(goods.original_rate) || 0
+  const originalTotal = pieces && originalRate ? pieces * originalRate : 0
 
   const actions = (s) => (
     <>
@@ -278,6 +280,13 @@ export default function ChinaOffice() {
                   ? `${pieces} قطعة × ${fmt(rate)} = ${fmt(totalPrice)}`
                   : `${totalWeight} كلغ × ${fmt(rate)} = ${fmt(totalPrice)}`}
               </div>
+            )}
+            <div className="row">
+              <Field label="سعر القطعة الأصلي (دج) — للتعويض"><input className="input" type="number" value={goods.original_rate} onChange={(e) => setGoods({ ...goods, original_rate: e.target.value })} /></Field>
+              <Field label="إجمالي السعر الأصلي (تلقائي)"><input className="input" value={originalTotal ? fmt(originalTotal) : ''} readOnly disabled /></Field>
+            </div>
+            {originalTotal > 0 && (
+              <div className="small muted mb" style={{ marginTop: '-0.3rem' }}>{pieces} قطعة × {fmt(originalRate)} = {fmt(originalTotal)} — يُستعمل لسعر التعويض</div>
             )}
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setShowGoods(false)}>إلغاء</button>

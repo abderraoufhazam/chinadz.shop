@@ -32,7 +32,7 @@ export default function AlgeriaOffice() {
     catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
-  const perPiecePrice = (s) => s.client_mode === 'per_piece' ? (s.client_rate || 0) : ((s.client_rate || 0) * (s.weight_per_piece || 0))
+  const perPiecePrice = (s) => (s.original_rate != null && s.original_rate > 0) ? s.original_rate : (s.client_mode === 'per_piece' ? (s.client_rate || 0) : ((s.client_rate || 0) * (s.weight_per_piece || 0)))
 
   const arriving = list.filter((s) => ['in_transit', 'arrived'].includes(s.status))
   const done = list.filter((s) => ['delivered', 'seized', 'damaged', 'lost'].includes(s.status))

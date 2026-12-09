@@ -63,6 +63,7 @@ const SCHEMA = [
     city_algeria TEXT,
     client_mode TEXT,
     client_rate DOUBLE PRECISION,
+    original_rate DOUBLE PRECISION,
     weight_kg DOUBLE PRECISION,
     pieces INTEGER,
     weight_per_piece DOUBLE PRECISION,
@@ -171,7 +172,8 @@ const MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS neighborhood TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS wilaya TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT',
-  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT'
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS original_rate DOUBLE PRECISION'
 ]
 
 let schemaReady = false
