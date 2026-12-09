@@ -175,9 +175,9 @@ export default function ChinaOffice() {
       <SuccessBox>{ok}</SuccessBox>
 
       <div className="stats-row">
-        <div className="stat-box"><span className="stat-num">{list.length}</span><span className="stat-lbl">السلع</span></div>
-        <div className="stat-box"><span className="stat-num">{clients.length}</span><span className="stat-lbl">الزبائن</span></div>
-        <div className="stat-box"><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div>
+        <div className="stat-box blue"><div className="stat-ico">📦</div><div><span className="stat-num">{list.length}</span><span className="stat-lbl">السلع</span></div></div>
+        <div className="stat-box amber"><div className="stat-ico">👥</div><div><span className="stat-num">{clients.length}</span><span className="stat-lbl">الزبائن</span></div></div>
+        <div className="stat-box green"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
       </div>
 
       {tab === 'goods' && (
