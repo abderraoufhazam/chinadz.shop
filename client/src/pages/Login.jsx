@@ -122,33 +122,17 @@ export default function Login() {
 
   const submitReg = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
-    // خطوة 1: البريد + كلمة السر (إن لم يكن تسجيل Google)
-    if (!googleReg && regStep === 1) {
-      if (!EMAIL_RE.test(email)) { setErr('أدخل بريدًا إلكترونيًا صحيحًا'); return }
-      if (pw.length < 6) { setErr('كلمة السر 6 أحرف على الأقل'); return }
-      setRegStep(2)
-      return
-    }
-    // خطوة 2: البيانات
+    if (!googleReg) { setErr('يجب التسجيل عبر Gmail أولًا'); return }
     setBusy(true)
     try {
-      if (googleReg) {
-        const payload = { google_token: googleReg, type: accType, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune, neighborhood, office_name: officeName, passport }
-        const r = await api.post('/auth/register-google', payload)
-        if (r.data.token) {
-          localStorage.setItem('chinadz_token', r.data.token)
-          localStorage.setItem('chinadz_user', JSON.stringify(r.data.user))
-          setUser(r.data.user)
-          nav('/traveler')
-        } else {
-          setOk(r.data.message || 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة')
-          gotoLogin()
-        }
-      } else if (accType === 'traveler') {
-        await register({ email, password: pw, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, passport, wilaya, commune, neighborhood })
+      const payload = { google_token: googleReg, type: accType, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune, neighborhood, office_name: officeName, passport }
+      const r = await api.post('/auth/register-google', payload)
+      if (r.data.token) {
+        localStorage.setItem('chinadz_token', r.data.token)
+        localStorage.setItem('chinadz_user', JSON.stringify(r.data.user))
+        setUser(r.data.user)
         nav('/traveler')
       } else {
-        const r = await api.post('/auth/register-office', { email, password: pw, name, office_name: officeName, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune })
         setOk(r.data.message || 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة')
         gotoLogin()
       }
@@ -259,35 +243,20 @@ export default function Login() {
         <ErrorBox>{err}</ErrorBox>
         <SuccessBox>{ok}</SuccessBox>
 
-        {/* تسجيل Google */}
+        {/* تسجيل Google فقط */}
         {!googleReg ? (
-          <>
-            <a href={googleRegisterUrl} className="btn google-btn" style={{ width: '100%' }}>
-              <span className="g-logo">G</span>
-              التسجيل عبر Gmail
-            </a>
-            <div className="divider"><span>أو بالبريد الإلكتروني</span></div>
-
-            {regStep === 1 && (
-              <form onSubmit={submitReg}>
-                <Field label="البريد الإلكتروني (Gmail / Yahoo / Hotmail)">
-                  <input className="input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                </Field>
-                <Field label="كلمة السر">
-                  <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} />
-                </Field>
-                <button className="btn primary" style={{ width: '100%' }}>متابعة</button>
-              </form>
-            )}
-          </>
+          <a href={googleRegisterUrl} className="btn google-btn" style={{ width: '100%' }}>
+            <span className="g-logo">G</span>
+            التسجيل عبر Gmail
+          </a>
         ) : (
           <div className="small muted center mb">
             تم التحقق من Gmail: <b dir="ltr">{googleEmail}</b>
           </div>
         )}
 
-        {/* البيانات (الخطوة 2) */}
-        {(regStep === 2 || googleReg) && (
+        {/* البيانات بعد التحقق من Google */}
+        {googleReg && (
           <form onSubmit={submitReg}>
             <Field label="الاسم واللقب"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
 
@@ -310,9 +279,6 @@ export default function Login() {
             )}
 
             <button className="btn primary" style={{ width: '100%', marginTop: '0.5rem' }} disabled={busy}>{btnLabel}</button>
-            {!googleReg && (
-              <button type="button" className="btn ghost" style={{ width: '100%', marginTop: '0.4rem' }} onClick={() => setRegStep(1)}>رجوع</button>
-            )}
           </form>
         )}
 
