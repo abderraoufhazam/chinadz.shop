@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
+import { useAuth } from '../AuthContext'
 import { Badge, Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
@@ -14,6 +15,7 @@ const EMPTY_TRAVELER = { name: '', phone_china: '', phone_algeria: '', passport:
 const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate: '', algeria_office_user_id: '' }
 
 export default function ChinaOffice() {
+  const { user } = useAuth()
   const [tab, setTab] = useState('goods')
   const [list, setList] = useState([])
   const [clients, setClients] = useState([])
