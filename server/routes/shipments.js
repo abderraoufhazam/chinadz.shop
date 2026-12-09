@@ -81,6 +81,7 @@ async function shipmentFor(user, s) {
       traveler_total: s.traveler_total,
       damaged_pieces: s.damaged_pieces,
       damage_total: s.damage_total,
+      algeria_office_user_id: s.algeria_office_user_id,
       paid_traveler: !!s.paid_traveler,
       paid_client: !!s.paid_client
     }
@@ -111,7 +112,12 @@ router.get('/', async (req, res) => {
     return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
   }
   if (isOffice(req.user)) {
-    const rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
+    let rows
+    if (req.user.branch === 'algeria') {
+      rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? AND (algeria_office_user_id=? OR algeria_office_user_id IS NULL) ORDER BY created_at DESC').all(req.user.office_id, req.user.id)
+    } else {
+      rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
+    }
     return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
   }
   res.status(403).json({ error: 'لا تملك الصلاحية' })
@@ -175,11 +181,12 @@ router.put('/:id', async (req, res) => {
   const extra_fees = Array.isArray(b.extra_fees) ? b.extra_fees : JSON.parse(s.extra_fees || '[]')
   const fees = extra_fees.reduce((sum, f) => sum + (Number(f.amount) || 0), 0)
   const final = round2(client_total + fees)
+  const original_rate = b.original_rate !== undefined ? (b.original_rate ? Number(b.original_rate) : null) : s.original_rate
   await db.prepare(
-    `UPDATE shipments SET client_name=?, client_phone=?, description=?, city_china=?, city_algeria=?, client_mode=?, client_rate=?, weight_kg=?, pieces=?, client_total=?, extra_fees=?, client_total_final=?, expected_arrival=?, updated_at=now() WHERE id=?`
+    `UPDATE shipments SET client_name=?, client_phone=?, description=?, city_china=?, city_algeria=?, client_mode=?, client_rate=?, original_rate=?, weight_kg=?, pieces=?, client_total=?, extra_fees=?, client_total_final=?, expected_arrival=?, updated_at=now() WHERE id=?`
   ).run(
     b.client_name ?? s.client_name, b.client_phone ?? s.client_phone, b.description ?? s.description,
-    b.city_china ?? s.city_china, b.city_algeria ?? s.city_algeria, client_mode, client_rate,
+    b.city_china ?? s.city_china, b.city_algeria ?? s.city_algeria, client_mode, client_rate, original_rate,
     weight_kg, pieces, round2(client_total), JSON.stringify(extra_fees), final,
     b.expected_arrival ?? s.expected_arrival, s.id
   )
@@ -201,9 +208,15 @@ router.post('/:id/deliver-goods', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const s = await getOfficeShipment(req, res)
   if (!s) return
-  const { traveler_id, traveler_mode, traveler_rate } = req.body
+  const { traveler_id, traveler_mode, traveler_rate, algeria_office_user_id } = req.body
   const t = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(traveler_id, req.user.office_id)
   if (!t) return res.status(400).json({ error: 'اختر مسافرًا من القائمة' })
+  let destId = null
+  if (algeria_office_user_id) {
+    const dest = await db.prepare("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'").get(algeria_office_user_id, req.user.office_id)
+    if (!dest) return res.status(400).json({ error: 'اختر مكتب الجزائر المستلم' })
+    destId = dest.id
+  }
   const mode = traveler_mode === 'per_piece' ? 'per_piece' : 'per_kg'
   const rate = Number(traveler_rate) || 0
   let total = 0
@@ -211,8 +224,8 @@ router.post('/:id/deliver-goods', async (req, res) => {
   else if (mode === 'per_piece' && s.pieces) total = s.pieces * rate
   const travelerCode = makeCode('TR')
   await db.prepare(
-    `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, traveler_user_id=?, status='assigned', updated_at=now() WHERE id=?`
-  ).run(t.name, t.phone_china, t.phone_algeria, t.passport, t.passport_photo, t.wilaya, t.commune, t.neighborhood, mode, rate, round2(total), travelerCode, t.traveler_user_id || null, s.id)
+    `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, traveler_user_id=?, algeria_office_user_id=?, status='assigned', updated_at=now() WHERE id=?`
+  ).run(t.name, t.phone_china, t.phone_algeria, t.passport, t.passport_photo, t.wilaya, t.commune, t.neighborhood, mode, rate, round2(total), travelerCode, t.traveler_user_id || null, destId, s.id)
   await audit(req.user, 'shipment.deliver_goods', 'shipment', s.id, { traveler: t.name })
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })

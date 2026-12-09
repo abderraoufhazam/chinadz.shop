@@ -90,4 +90,57 @@ router.get('/algeria-office', async (req, res) => {
   res.json({ offices: rows.map((u) => ({ id: u.id, name: u.name, username: u.username, status: u.status, created_at: u.created_at })) })
 })
 
+// ===== تعديل/حذف المكتب الجزائري =====
+router.put('/algeria-office/:id', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const u = await db.prepare("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'").get(req.params.id, req.user.office_id)
+  if (!u) return res.status(404).json({ error: 'المكتب غير موجود' })
+  const { name, password } = req.body
+  if (name && String(name) !== u.username) {
+    const ex = await db.prepare('SELECT * FROM users WHERE username=?').get(String(name))
+    if (ex && ex.id !== u.id) return res.status(409).json({ error: 'هذا الاسم مستخدم' })
+    await db.prepare('UPDATE users SET name=?, username=? WHERE id=?').run(String(name), String(name), u.id)
+  }
+  if (password) {
+    if (String(password).length < 6) return res.status(400).json({ error: 'كلمة السر 6 أحرف على الأقل' })
+    const hash = await hashPassword(String(password))
+    await db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, u.id)
+  }
+  await audit(req.user, 'algeria_office.update', 'user', u.id)
+  res.json({ ok: true })
+})
+
+router.delete('/algeria-office/:id', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  await db.prepare("DELETE FROM users WHERE id=? AND office_id=? AND branch='algeria'").run(req.params.id, req.user.office_id)
+  await audit(req.user, 'algeria_office.delete', 'user', req.params.id)
+  res.json({ ok: true })
+})
+
+// ===== تعديل الزبون =====
+router.put('/clients/:id', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const { name, phone, national_id, wilaya, commune } = req.body
+  if (!name) return res.status(400).json({ error: 'أدخل اسم ولقب الزبون' })
+  const ex = await db.prepare('SELECT * FROM clients WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+  if (!ex) return res.status(404).json({ error: 'الزبون غير موجود' })
+  await db.prepare('UPDATE clients SET name=?, phone=?, national_id=?, wilaya=?, commune=? WHERE id=? AND office_id=?')
+    .run(name, phone || null, national_id || null, wilaya || null, commune || null, req.params.id, req.user.office_id)
+  res.json({ client: await db.prepare('SELECT * FROM clients WHERE id=?').get(req.params.id) })
+})
+
+// ===== تعديل المسافر =====
+router.put('/travelers/:id', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const { name, phone_china, phone_algeria, passport, passport_photo, wilaya, commune, neighborhood } = req.body
+  if (!name) return res.status(400).json({ error: 'أدخل اسم ولقب المسافر' })
+  const ex = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+  if (!ex) return res.status(404).json({ error: 'المسافر غير موجود' })
+  let photo = null
+  if (passport_photo) { try { photo = saveImage(passport_photo) } catch {} }
+  await db.prepare('UPDATE travelers SET name=?, phone_china=?, phone_algeria=?, passport=?, passport_photo=?, wilaya=?, commune=?, neighborhood=? WHERE id=? AND office_id=?')
+    .run(name, phone_china || null, phone_algeria || null, passport || null, photo || ex.passport_photo, wilaya || null, commune || null, neighborhood || null, req.params.id, req.user.office_id)
+  res.json({ traveler: await db.prepare('SELECT * FROM travelers WHERE id=?').get(req.params.id) })
+})
+
 export default router

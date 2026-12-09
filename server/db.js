@@ -89,6 +89,7 @@ const SCHEMA = [
     traveler_neighborhood TEXT,
     traveler_departure_date TEXT,
     traveler_user_id TEXT,
+    algeria_office_user_id TEXT,
     published INTEGER DEFAULT 0,
     status TEXT DEFAULT 'received_china',
     photos TEXT DEFAULT '[]',
@@ -173,7 +174,8 @@ const MIGRATIONS = [
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS wilaya TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT',
-  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS original_rate DOUBLE PRECISION'
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS original_rate DOUBLE PRECISION',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT'
 ]
 
 let schemaReady = false

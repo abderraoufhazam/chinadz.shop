@@ -10,7 +10,7 @@ import ShipmentDetails from '../components/ShipmentDetails'
 const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '', original_rate: '' }
 const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
 const EMPTY_TRAVELER = { name: '', phone_china: '', phone_algeria: '', passport: '', passport_photo: null, wilaya: '', commune: '', neighborhood: '', traveler_code: '' }
-const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate: '' }
+const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate: '', algeria_office_user_id: '' }
 
 export default function ChinaOffice() {
   const [tab, setTab] = useState('goods')
@@ -25,6 +25,11 @@ export default function ChinaOffice() {
   const [trackFor, setTrackFor] = useState(null)
   const [invoiceFor, setInvoiceFor] = useState(null)
   const [detailsFor, setDetailsFor] = useState(null)
+  const [editingClient, setEditingClient] = useState(null)
+  const [editingTraveler, setEditingTraveler] = useState(null)
+  const [aoEdit, setAoEdit] = useState(null)
+  const [aoEditForm, setAoEditForm] = useState({ name: '', password: '' })
+  const [goodsEdit, setGoodsEdit] = useState(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [goods, setGoods] = useState(EMPTY_GOODS)
@@ -69,16 +74,28 @@ export default function ChinaOffice() {
   const submitClient = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try {
-      const r = await api.post('/directory/clients', client)
-      setClientResult(r.data.client); setShowClient(false); setClient(EMPTY_CLIENT); load()
+      if (editingClient) {
+        await api.put(`/directory/clients/${editingClient}`, client)
+        setOk('تم تعديل الزبون')
+      } else {
+        const r = await api.post('/directory/clients', client)
+        setClientResult(r.data.client)
+      }
+      setShowClient(false); setClient(EMPTY_CLIENT); setEditingClient(null); load()
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
   const submitTraveler = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try {
-      await api.post('/directory/travelers', traveler)
-      setOk('تمت إضافة المسافر'); setShowTraveler(false); setTraveler(EMPTY_TRAVELER); load()
+      if (editingTraveler) {
+        await api.put(`/directory/travelers/${editingTraveler}`, traveler)
+        setOk('تم تعديل المسافر')
+      } else {
+        await api.post('/directory/travelers', traveler)
+        setOk('تمت إضافة المسافر')
+      }
+      setShowTraveler(false); setTraveler(EMPTY_TRAVELER); setEditingTraveler(null); load()
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
@@ -99,6 +116,19 @@ export default function ChinaOffice() {
   }
 
   const setStatus = (id, status) => api.post(`/shipments/${id}/status`, { status }).then(load).catch(() => {})
+  const removeAo = (id) => { if (window.confirm('حذف هذا المكتب الجزائري؟')) api.delete(`/directory/algeria-office/${id}`).then(load).catch(() => {}) }
+  const submitAoEdit = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try { await api.put(`/directory/algeria-office/${aoEdit.id}`, aoEditForm); setOk('تم تعديل المكتب'); setAoEdit(null); load() }
+    catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+  const submitGoodsEdit = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try {
+      await api.put(`/shipments/${goodsEdit.id}`, { description: goodsEdit.description, pieces: goodsEdit.pieces || null, weight_per_piece: goodsEdit.weight_per_piece || null, client_mode: goodsEdit.client_mode, client_rate: Number(goodsEdit.client_rate) || 0, original_rate: Number(goodsEdit.original_rate) || 0 })
+      setOk('تم تعديل السلعة'); setGoodsEdit(null); load()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
   const removeShipment = (id) => { if (window.confirm('حذف الشحنة؟')) api.delete(`/shipments/${id}`).then(load).catch(() => {}) }
   const removeClient = (id) => { if (window.confirm('حذف الزبون؟')) api.delete(`/directory/clients/${id}`).then(load).catch(() => {}) }
   const removeTraveler = (id) => { if (window.confirm('حذف المسافر؟')) api.delete(`/directory/travelers/${id}`).then(load).catch(() => {}) }
@@ -114,6 +144,7 @@ export default function ChinaOffice() {
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
+      <button className="btn sm" onClick={() => setGoodsEdit({ id: s.id, code: s.code, description: s.description || '', pieces: s.pieces || '', weight_per_piece: s.weight_per_piece || '', client_mode: s.client_mode || 'per_piece', client_rate: s.client_rate || '', original_rate: s.original_rate || '' })}>تعديل</button>
       {(s.client_total_final > 0 || s.client_total > 0) && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'client' })}>فاتورة الزبون</button>}
       {s.traveler_total > 0 && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'traveler' })}>فاتورة المسافر</button>}
       {s.status === 'received_china' && (
@@ -180,7 +211,10 @@ export default function ChinaOffice() {
                       <td dir="ltr">{c.national_id || '—'}</td>
                       <td>{c.wilaya || '—'}</td>
                       <td>{c.commune || '—'}</td>
-                      <td><button className="btn sm danger" onClick={() => removeClient(c.id)}>حذف</button></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <button className="btn sm" onClick={() => { setClient({ name: c.name || '', phone: c.phone || '', national_id: c.national_id || '', wilaya: c.wilaya || '', commune: c.commune || '' }); setEditingClient(c.id); setShowClient(true) }}>تعديل</button>
+                        <button className="btn sm danger" onClick={() => removeClient(c.id)}>حذف</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -210,7 +244,10 @@ export default function ChinaOffice() {
                       <td>{t.wilaya || '—'}</td>
                       <td>{t.commune || '—'}</td>
                       <td>{t.neighborhood || '—'}</td>
-                      <td><button className="btn sm danger" onClick={() => removeTraveler(t.id)}>حذف</button></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <button className="btn sm" onClick={() => { setTraveler({ name: t.name || '', phone_china: t.phone_china || '', phone_algeria: t.phone_algeria || '', passport: t.passport || '', passport_photo: null, wilaya: t.wilaya || '', commune: t.commune || '', neighborhood: t.neighborhood || '', traveler_code: '' }); setEditingTraveler(t.id); setShowTraveler(true) }}>تعديل</button>
+                        <button className="btn sm danger" onClick={() => removeTraveler(t.id)}>حذف</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -236,16 +273,66 @@ export default function ChinaOffice() {
             <h3>المكاتب الجزائرية المسجّلة ({algeriaOffices.length})</h3>
             {algeriaOffices.length === 0 ? <Empty text="لا مكاتب جزائرية بعد" /> : (
               <div className="table-wrap"><table>
-                <thead><tr><th>الاسم</th><th>الحالة</th></tr></thead>
+                <thead><tr><th>الاسم</th><th>الحالة</th><th></th></tr></thead>
                 <tbody>
                   {algeriaOffices.map((o) => (
-                    <tr key={o.id}><td><b>{o.name}</b></td><td>{o.status === 'pending' ? <Badge color="amber">بانتظار الموافقة</Badge> : o.status === 'active' ? <Badge color="green">نشط</Badge> : <Badge color="red">مرفوض</Badge>}</td></tr>
+                    <tr key={o.id}>
+                      <td><b>{o.name}</b></td>
+                      <td>{o.status === 'pending' ? <Badge color="amber">بانتظار الموافقة</Badge> : o.status === 'active' ? <Badge color="green">نشط</Badge> : <Badge color="red">مرفوض</Badge>}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <button className="btn sm" onClick={() => { setAoEdit(o); setAoEditForm({ name: o.name, password: '' }) }}>تعديل</button>
+                        <button className="btn sm danger" onClick={() => removeAo(o.id)}>حذف</button>
+                      </td>
+                    </tr>
                   ))}
                 </tbody>
               </table></div>
             )}
           </Card>
         </>
+      )}
+
+      {/* ===== تعديل المكتب الجزائري ===== */}
+      {aoEdit && (
+        <Modal title={`تعديل المكتب الجزائري — ${aoEdit.name}`} onClose={() => setAoEdit(null)}>
+          <ErrorBox>{err}</ErrorBox>
+          <form onSubmit={submitAoEdit}>
+            <Field label="اسم المكتب"><input className="input" value={aoEditForm.name} onChange={(e) => setAoEditForm({ ...aoEditForm, name: e.target.value })} required /></Field>
+            <Field label="كلمة سر جديدة (اتركها فارغة إن لم ترد التغيير)"><input className="input" type="password" value={aoEditForm.password} onChange={(e) => setAoEditForm({ ...aoEditForm, password: e.target.value })} /></Field>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setAoEdit(null)}>إلغاء</button>
+              <button className="btn primary">حفظ</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===== تعديل السلعة ===== */}
+      {goodsEdit && (
+        <Modal title={`تعديل السلعة — ${goodsEdit.code}`} onClose={() => setGoodsEdit(null)} wide>
+          <ErrorBox>{err}</ErrorBox>
+          <form onSubmit={submitGoodsEdit}>
+            <Field label="اسم السلعة"><input className="input" value={goodsEdit.description} onChange={(e) => setGoodsEdit({ ...goodsEdit, description: e.target.value })} required /></Field>
+            <div className="row">
+              <Field label="عدد القطع"><input className="input" type="number" value={goodsEdit.pieces} onChange={(e) => setGoodsEdit({ ...goodsEdit, pieces: e.target.value })} /></Field>
+              <Field label="وزن القطعة (كلغ)"><input className="input" type="number" step="0.01" value={goodsEdit.weight_per_piece} onChange={(e) => setGoodsEdit({ ...goodsEdit, weight_per_piece: e.target.value })} /></Field>
+            </div>
+            <div className="row">
+              <Field label="نوع التسعير">
+                <select className="input" value={goodsEdit.client_mode} onChange={(e) => setGoodsEdit({ ...goodsEdit, client_mode: e.target.value })}>
+                  <option value="per_piece">بالقطعة</option>
+                  <option value="per_kg">بالكيلوغرام</option>
+                </select>
+              </Field>
+              <Field label={goodsEdit.client_mode === 'per_kg' ? 'سعر الكيلوغرام (دج)' : 'سعر القطعة الواحدة (دج)'}><input className="input" type="number" value={goodsEdit.client_rate} onChange={(e) => setGoodsEdit({ ...goodsEdit, client_rate: e.target.value })} /></Field>
+            </div>
+            <Field label="سعر القطعة الأصلي (دج) — للتعويض"><input className="input" type="number" value={goodsEdit.original_rate} onChange={(e) => setGoodsEdit({ ...goodsEdit, original_rate: e.target.value })} /></Field>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setGoodsEdit(null)}>إلغاء</button>
+              <button className="btn primary">حفظ التعديل</button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* ===== إضافة سلعة ===== */}
@@ -298,7 +385,7 @@ export default function ChinaOffice() {
 
       {/* ===== إضافة زبون ===== */}
       {showClient && (
-        <Modal title="إضافة زبون" onClose={() => setShowClient(false)} wide>
+        <Modal title={editingClient ? 'تعديل زبون' : 'إضافة زبون'} onClose={() => { setShowClient(false); setEditingClient(null) }} wide>
           <ErrorBox>{err}</ErrorBox>
           <form onSubmit={submitClient}>
             <div className="row">
@@ -311,7 +398,7 @@ export default function ChinaOffice() {
             </div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setShowClient(false)}>إلغاء</button>
-              <button className="btn primary">تأكيد إضافة الزبون</button>
+              <button className="btn primary">{editingClient ? 'حفظ التعديل' : 'تأكيد إضافة الزبون'}</button>
             </div>
           </form>
         </Modal>
@@ -319,7 +406,7 @@ export default function ChinaOffice() {
 
       {/* ===== إضافة مسافر ===== */}
       {showTraveler && (
-        <Modal title="إضافة مسافر جديد" onClose={() => setShowTraveler(false)} wide>
+        <Modal title={editingTraveler ? 'تعديل مسافر' : 'إضافة مسافر جديد'} onClose={() => { setShowTraveler(false); setEditingTraveler(null) }} wide>
           <ErrorBox>{err}</ErrorBox>
           <form onSubmit={submitTraveler}>
             <div className="row">
@@ -338,7 +425,7 @@ export default function ChinaOffice() {
             </div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setShowTraveler(false)}>إلغاء</button>
-              <button className="btn primary">تأكيد إضافة مسافر جديد</button>
+              <button className="btn primary">{editingTraveler ? 'حفظ التعديل' : 'تأكيد إضافة مسافر جديد'}</button>
             </div>
           </form>
         </Modal>
@@ -353,6 +440,12 @@ export default function ChinaOffice() {
               <select className="input" value={deliver.traveler_id} onChange={(e) => setDeliver({ ...deliver, traveler_id: e.target.value })} required>
                 <option value="">اختر مسافرًا من القائمة…</option>
                 {travelers.map((t) => <option key={t.id} value={t.id}>{t.name} {t.phone_algeria || t.phone_china ? `• ${t.phone_algeria || t.phone_china}` : ''}</option>)}
+              </select>
+            </Field>
+            <Field label="المكتب الجزائري المستلم">
+              <select className="input" value={deliver.algeria_office_user_id || ''} onChange={(e) => setDeliver({ ...deliver, algeria_office_user_id: e.target.value })} required>
+                <option value="">اختر المكتب الجزائري…</option>
+                {algeriaOffices.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             </Field>
             <div className="row">
