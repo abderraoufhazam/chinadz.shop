@@ -29,7 +29,7 @@ export default function Layout() {
             <div style={{ fontWeight: 700 }}>{user?.name}</div>
             <span className="role-tag">{roleTag}</span>
           </div>
-          <button className="btn ghost sm" onClick={logout} title="خروج">⎋</button>
+          <button className="btn sm logout-btn" onClick={logout} title="تسجيل الخروج">🚪 تسجيل الخروج</button>
         </div>
       </div>
       <div className="container">

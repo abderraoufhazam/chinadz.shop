@@ -229,6 +229,8 @@ tr:hover td { background: #fafbfc; }
 .stage-edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 0.45rem; }
 
 .topbar-logo { width: 34px; height: 34px; border-radius: 9px; object-fit: contain; background: #fff; border: 1px solid var(--border); flex: none; }
+.logout-btn { border-color: #fecaca; color: var(--red); background: #fef2f2; font-weight: 700; }
+.logout-btn:hover { background: #fee2e2; border-color: #fca5a5; }
 
 /* ===== تفاصيل السلعة ===== */
 .detail-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.8rem; }
