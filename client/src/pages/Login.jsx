@@ -123,6 +123,10 @@ export default function Login() {
   const submitReg = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     if (!googleReg) { setErr('يجب التسجيل عبر Gmail أولًا'); return }
+    const cz = phoneChina.replace(/[\s-]/g, '')
+    const dz = phoneAlgeria.replace(/[\s-]/g, '')
+    if (!/^(?:\+86|0086)?1[3-9]\d{9}$/.test(cz)) { setErr('رقم الهاتف الصيني غير صحيح (مثال: 13812345678)'); return }
+    if (!/^(?:\+213|00213|0)?[5-7]\d{8}$/.test(dz)) { setErr('رقم الهاتف الجزائري غير صحيح (مثال: 0551234567)'); return }
     setBusy(true)
     try {
       const payload = { google_token: googleReg, type: accType, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune, neighborhood, office_name: officeName, passport }
@@ -265,8 +269,14 @@ export default function Login() {
             )}
 
             <div className="row">
-              <Field label="رقم الهاتف الصيني"><input className="input" dir="ltr" value={phoneChina} onChange={(e) => setPhoneChina(e.target.value)} required={!isTraveler} /></Field>
-              <Field label="رقم الهاتف الجزائري"><input className="input" dir="ltr" value={phoneAlgeria} onChange={(e) => setPhoneAlgeria(e.target.value)} required={!isTraveler} /></Field>
+              <Field label="رقم الهاتف الصيني (مثال: 13812345678)">
+                <input className="input" dir="ltr" value={phoneChina} onChange={(e) => setPhoneChina(e.target.value)} required />
+                {phoneChina && !/^(?:\+86|0086)?1[3-9]\d{9}$/.test(phoneChina.replace(/[\s-]/g, '')) && <div className="small" style={{ color: 'var(--red)' }}>رقم صيني غير صحيح</div>}
+              </Field>
+              <Field label="رقم الهاتف الجزائري (مثال: 0551234567)">
+                <input className="input" dir="ltr" value={phoneAlgeria} onChange={(e) => setPhoneAlgeria(e.target.value)} required />
+                {phoneAlgeria && !/^(?:\+213|00213|0)?[5-7]\d{8}$/.test(phoneAlgeria.replace(/[\s-]/g, '')) && <div className="small" style={{ color: 'var(--red)' }}>رقم جزائري غير صحيح</div>}
+              </Field>
             </div>
 
             {isTraveler && (

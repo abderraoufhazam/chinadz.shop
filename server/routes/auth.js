@@ -8,6 +8,10 @@ import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 const router = Router()
 const JWT_SECRET = process.env.JWT_SECRET || 'chinadz-dev-secret-change-me'
 
+const normPhone = (p) => String(p || '').replace(/[\s-]/g, '')
+const validCnPhone = (p) => /^(?:\+86|0086)?1[3-9]\d{9}$/.test(p)
+const validDzPhone = (p) => /^(?:\+213|00213|0)?[5-7]\d{8}$/.test(p)
+
 export function publicUser(u) {
   return {
     id: u.id,
@@ -73,7 +77,23 @@ router.post('/register-google', async (req, res) => {
     try { claims = jwt.verify(String(google_token || ''), JWT_SECRET) } catch { return res.status(400).json({ error: 'انتهت صلاحية التحقق من Google، أعد المحاولة' }) }
     const email = String(claims.email || '').toLowerCase().trim()
     if (!email) return res.status(400).json({ error: 'بريد Google غير صالح' })
-    if (await db.prepare('SELECT * FROM users WHERE email=?').get(email)) return res.status(409).json({ error: 'هذا البريد مسجّل مسبقًا — سجّل الدخول بدلًا من ذلك' })
+
+    // 1) منع تكرار Gmail
+    if (await db.prepare('SELECT * FROM users WHERE email=?').get(email)) return res.status(409).json({ error: 'هذا البريد (Gmail) مسجّل مسبقًا — سجّل الدخول بدلًا من ذلك' })
+
+    // 2) التحقق من صحة أرقام الهواتف
+    const cz = normPhone(phone_china)
+    const dz = normPhone(phone_algeria)
+    if (!validCnPhone(cz)) return res.status(400).json({ error: 'رقم الهاتف الصيني غير صحيح (مثال: 13812345678)' })
+    if (!validDzPhone(dz)) return res.status(400).json({ error: 'رقم الهاتف الجزائري غير صحيح (مثال: 0551234567)' })
+
+    // 3) منع تكرار أرقام الهواتف
+    const dupPhone = await db.prepare('SELECT * FROM users WHERE phone_china IN (?,?) OR phone_algeria IN (?,?)').get(cz, dz, cz, dz)
+    if (dupPhone) return res.status(409).json({ error: 'أحد أرقام الهاتف مسجّل مسبقًا' })
+
+    // 4) منع تكرار الاسم
+    if (await db.prepare('SELECT * FROM users WHERE TRIM(name)=?').get(String(name || '').trim())) return res.status(409).json({ error: 'هذا الاسم مسجّل مسبقًا' })
+
     const t = type === 'office' || claims.type === 'office' ? 'office' : 'traveler'
     if (t === 'traveler') {
       if (!name || !passport) return res.status(400).json({ error: 'املأ الاسم ورقم الجواز' })
@@ -81,16 +101,16 @@ router.post('/register-google', async (req, res) => {
       const memberCode = makeCode('TRV')
       await db.prepare(
         'INSERT INTO users (id, role, name, phone, phone_china, phone_algeria, email, password_hash, passport, member_code, wilaya, commune, neighborhood) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
-      ).run(id, 'traveler', String(name), phone_algeria || phone_china || null, phone_china || null, phone_algeria || null, email, '', String(passport), memberCode, wilaya || null, commune || null, neighborhood || null)
+      ).run(id, 'traveler', String(name).trim(), dz || cz || null, cz || null, dz || null, email, '', String(passport), memberCode, wilaya || null, commune || null, neighborhood || null)
       const user = await db.prepare('SELECT * FROM users WHERE id=?').get(id)
       return res.json({ token: signToken(user), user: publicUser(user) })
     }
-    if (!name || !office_name || !phone_china || !phone_algeria) return res.status(400).json({ error: 'املأ كل الحقول' })
+    if (!name || !office_name) return res.status(400).json({ error: 'املأ كل الحقول' })
     const officeId = uid()
     await db.prepare('INSERT INTO offices (id, name, phone, algeria_phone, wilaya, commune, status) VALUES (?,?,?,?,?,?,?)')
-      .run(officeId, office_name, phone_china || null, phone_algeria || null, wilaya || null, commune || null, 'pending')
+      .run(officeId, office_name, cz || null, dz || null, wilaya || null, commune || null, 'pending')
     await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .run(uid(), 'manager', officeId, 'all', String(name), phone_algeria || null, phone_china || null, phone_algeria || null, email, '')
+      .run(uid(), 'manager', officeId, 'all', String(name).trim(), dz || null, cz || null, dz || null, email, '')
     res.json({ ok: true, message: 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة' })
   } catch (e) { res.status(500).json({ error: e.message }) }
 })
