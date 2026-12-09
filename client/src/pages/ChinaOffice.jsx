@@ -7,7 +7,7 @@ import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
 
-const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_kg', client_rate: '' }
+const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '' }
 const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
 const EMPTY_TRAVELER = { name: '', phone_china: '', phone_algeria: '', passport: '', passport_photo: null, wilaya: '', commune: '', neighborhood: '', traveler_code: '' }
 const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate: '' }
@@ -126,9 +126,12 @@ export default function ChinaOffice() {
 
   return (
     <>
-      <div className="between mb">
-        <h1>مكتب الصين</h1>
-        <div className="tabs" style={{ margin: 0 }}>
+      <div className="page-header">
+        <div>
+          <h1>مكتب الصين</h1>
+          <div className="page-sub">إدارة السلع والزبائن والمسافرين</div>
+        </div>
+        <div className="tabs">
           <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
           <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
           <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
@@ -137,6 +140,12 @@ export default function ChinaOffice() {
       </div>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
+
+      <div className="stats-row">
+        <div className="stat-box"><span className="stat-num">{list.length}</span><span className="stat-lbl">السلع</span></div>
+        <div className="stat-box"><span className="stat-num">{clients.length}</span><span className="stat-lbl">الزبائن</span></div>
+        <div className="stat-box"><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div>
+      </div>
 
       {tab === 'goods' && (
         <>
@@ -260,9 +269,16 @@ export default function ChinaOffice() {
                   <option value="per_piece">بالقطعة</option>
                 </select>
               </Field>
-              <Field label={goods.client_mode === 'per_kg' ? 'السعر المتفق عليه (دج/كلغ)' : 'السعر المتفق عليه (دج/قطعة)'}><input className="input" type="number" value={goods.client_rate} onChange={(e) => setGoods({ ...goods, client_rate: e.target.value })} /></Field>
+              <Field label={goods.client_mode === 'per_kg' ? 'سعر الكيلوغرام (دج)' : 'سعر القطعة الواحدة (دج)'}><input className="input" type="number" value={goods.client_rate} onChange={(e) => setGoods({ ...goods, client_rate: e.target.value })} /></Field>
               <Field label="السعر الإجمالي (تلقائي)"><input className="input" value={totalPrice ? fmt(totalPrice) : ''} readOnly disabled /></Field>
             </div>
+            {totalPrice > 0 && (
+              <div className="small muted mb" style={{ marginTop: '-0.3rem' }}>
+                {goods.client_mode === 'per_piece'
+                  ? `${pieces} قطعة × ${fmt(rate)} = ${fmt(totalPrice)}`
+                  : `${totalWeight} كلغ × ${fmt(rate)} = ${fmt(totalPrice)}`}
+              </div>
+            )}
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setShowGoods(false)}>إلغاء</button>
               <button className="btn primary">تأكيد إضافة السلعة</button>
