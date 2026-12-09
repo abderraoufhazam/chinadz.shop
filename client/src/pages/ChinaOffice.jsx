@@ -6,6 +6,7 @@ import StageTracker from '../components/StageTracker'
 import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
+import { buildSummaryHtml, buildBackupJson, downloadFile } from '../report'
 
 const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '', original_rate: '' }
 const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
@@ -30,6 +31,7 @@ export default function ChinaOffice() {
   const [aoEdit, setAoEdit] = useState(null)
   const [aoEditForm, setAoEditForm] = useState({ name: '', password: '' })
   const [goodsEdit, setGoodsEdit] = useState(null)
+  const [search, setSearch] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [goods, setGoods] = useState(EMPTY_GOODS)
@@ -141,6 +143,23 @@ export default function ChinaOffice() {
   const originalRate = Number(goods.original_rate) || 0
   const originalTotal = pieces && originalRate ? pieces * originalRate : 0
 
+  const q = search.trim().toLowerCase()
+  const norm = (v) => String(v ?? '').toLowerCase()
+  const match = (vals) => !q || vals.some((v) => norm(v).includes(q))
+  const filteredGoods = list.filter((s) => match([s.code, s.description, s.client_name, s.client_phone, s.traveler_code, s.traveler_name]))
+  const filteredClients = clients.filter((c) => match([c.name, c.phone, c.code, c.national_id]))
+  const filteredTravelers = travelers.filter((t) => match([t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune]))
+
+  const officeName = user?.office?.name || 'ChinaDz'
+  const downloadSummary = () => {
+    const html = buildSummaryHtml({ officeName, shipments: list, clients, travelers, algeriaOffices })
+    downloadFile(`ملخص-${new Date().toISOString().slice(0, 10)}.html`, html, 'text/html;charset=utf-8')
+  }
+  const downloadBackup = () => {
+    const json = buildBackupJson({ officeName, shipments: list, clients, travelers, algeriaOffices })
+    downloadFile(`نسخة-احتياطية-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json;charset=utf-8')
+  }
+
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
@@ -185,17 +204,28 @@ export default function ChinaOffice() {
           <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
         </div>
         <div className="toolbar-right">
-          {tab === 'goods' && <h2>سلع المكتب ({list.length})</h2>}
-          {tab === 'clients' && <h2>الزبائن ({clients.length})</h2>}
-          {tab === 'travelers' && <h2>المسافرون ({travelers.length})</h2>}
+          {tab === 'goods' && <h2>سلع المكتب ({filteredGoods.length})</h2>}
+          {tab === 'clients' && <h2>الزبائن ({filteredClients.length})</h2>}
+          {tab === 'travelers' && <h2>المسافرون ({filteredTravelers.length})</h2>}
           {tab === 'algeria' && <h2>المكتب الجزائري</h2>}
         </div>
+      </div>
+
+      <div className="search-row">
+        <input
+          className="input search-input"
+          placeholder="🔍 بحث بالاسم، الهاتف، الكود، أو اسم السلعة…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>
+        <button className="btn sm" onClick={downloadBackup} title="نسخة احتياطية كاملة (JSON)">💾 نسخة احتياطية</button>
       </div>
 
       {tab === 'goods' && (
         <>
           <Card>
-            {list.length === 0 ? <Empty text="لا سلع بعد" /> : <ShipmentTable rows={list} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+            {filteredGoods.length === 0 ? <Empty text={q ? 'لا نتائج مطابقة' : 'لا سلع بعد'} /> : <ShipmentTable rows={filteredGoods} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
           </Card>
         </>
       )}
@@ -203,11 +233,11 @@ export default function ChinaOffice() {
       {tab === 'clients' && (
         <>
           <Card>
-            {clients.length === 0 ? <Empty text="لا زبائن بعد" /> : (
+            {filteredClients.length === 0 ? <Empty text={q ? 'لا نتائج مطابقة' : 'لا زبائن بعد'} /> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>رقم التعريف</th><th>الولاية</th><th>البلدية</th><th></th></tr></thead>
                 <tbody>
-                  {clients.map((c) => (
+                  {filteredClients.map((c) => (
                     <tr key={c.id}>
                       <td><Badge color="blue" dir="ltr">{c.code}</Badge></td>
                       <td><b>{c.name}</b></td>
@@ -231,11 +261,11 @@ export default function ChinaOffice() {
       {tab === 'travelers' && (
         <>
           <Card>
-            {travelers.length === 0 ? <Empty text="لا مسافرين بعد" /> : (
+            {filteredTravelers.length === 0 ? <Empty text={q ? 'لا نتائج مطابقة' : 'لا مسافرين بعد'} /> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>الاسم</th><th>هاتف الصين</th><th>هاتف الجزائر</th><th>الجواز</th><th>الولاية</th><th>البلدية</th><th>الحي</th><th></th></tr></thead>
                 <tbody>
-                  {travelers.map((t) => (
+                  {filteredTravelers.map((t) => (
                     <tr key={t.id}>
                       <td><b>{t.name}</b></td>
                       <td dir="ltr">{t.phone_china || '—'}</td>
