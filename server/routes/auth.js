@@ -1,10 +1,12 @@
 import { Router } from 'express'
+import jwt from 'jsonwebtoken'
 import { db } from '../db.js'
 import { requireAuth, signToken } from '../auth.js'
 import { hashPassword, verifyPassword, uid, makeCode } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
 const router = Router()
+const JWT_SECRET = process.env.JWT_SECRET || 'chinadz-dev-secret-change-me'
 
 export function publicUser(u) {
   return {
@@ -15,51 +17,85 @@ export function publicUser(u) {
     name: u.name,
     username: u.username,
     phone: u.phone,
+    phone_china: u.phone_china,
+    phone_algeria: u.phone_algeria,
     email: u.email,
     member_code: u.member_code,
-    passport: u.passport
+    passport: u.passport,
+    wilaya: u.wilaya,
+    commune: u.commune,
+    neighborhood: u.neighborhood
   }
 }
 
+// ===== تسجيل مسافر (بريد + كلمة سر) =====
 router.post('/register', async (req, res) => {
   try {
-    const { email, password, name, passport, phone } = req.body
-    if (!email || !password || !name || !passport || !phone) return res.status(400).json({ error: 'املأ كل الحقول المطلوبة' })
+    const { email, password, name, phone_china, phone_algeria, passport, wilaya, commune, neighborhood, phone } = req.body
+    if (!email || !password || !name || !passport) return res.status(400).json({ error: 'املأ كل الحقول المطلوبة' })
     if (String(password).length < 6) return res.status(400).json({ error: 'كلمة السر 6 أحرف على الأقل' })
     const em = String(email).toLowerCase().trim()
     if (await db.prepare('SELECT * FROM users WHERE email=?').get(em)) return res.status(409).json({ error: 'هذا البريد مسجّل مسبقًا' })
-    if (await db.prepare('SELECT * FROM users WHERE phone=?').get(String(phone))) return res.status(409).json({ error: 'هذا الهاتف مسجّل مسبقًا' })
     const hash = await hashPassword(String(password))
     const id = uid()
     const memberCode = makeCode('TRV')
-    await db.prepare("INSERT INTO users (id, role, name, phone, email, password_hash, passport, member_code) VALUES (?,?,?,?,?,?,?,?)")
-      .run(id, 'traveler', String(name), String(phone), em, hash, String(passport), memberCode)
+    await db.prepare(
+      'INSERT INTO users (id, role, name, phone, phone_china, phone_algeria, email, password_hash, passport, member_code, wilaya, commune, neighborhood) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    ).run(id, 'traveler', String(name), phone_algeria || phone_china || phone || null, phone_china || null, phone_algeria || null, em, hash, String(passport), memberCode, wilaya || null, commune || null, neighborhood || null)
     const user = await db.prepare('SELECT * FROM users WHERE id=?').get(id)
     res.json({ token: signToken(user), user: publicUser(user) })
-  } catch (e) {
-    res.status(500).json({ error: e.message })
-  }
+  } catch (e) { res.status(500).json({ error: e.message }) }
 })
 
+// ===== تسجيل مكتب (بريد + كلمة سر) =====
 router.post('/register-office', async (req, res) => {
   try {
-    const { email, password, office_name, office_phone, address_china, address_algeria, algeria_phone } = req.body
-    if (!email || !password || !office_name || !address_china || !address_algeria || !algeria_phone) return res.status(400).json({ error: 'املأ كل الحقول الإلزامية' })
+    const { email, password, name, office_name, phone_china, phone_algeria, wilaya, commune } = req.body
+    if (!email || !password || !name || !office_name || !phone_china || !phone_algeria) return res.status(400).json({ error: 'املأ كل الحقول الإلزامية' })
     if (String(password).length < 6) return res.status(400).json({ error: 'كلمة السر 6 أحرف على الأقل' })
     const em = String(email).toLowerCase().trim()
     if (await db.prepare('SELECT * FROM users WHERE email=?').get(em)) return res.status(409).json({ error: 'هذا البريد مسجّل مسبقًا' })
     const officeId = uid()
-    await db.prepare('INSERT INTO offices (id, name, address_china, address_algeria, phone, algeria_phone, status) VALUES (?,?,?,?,?,?,?)')
-      .run(officeId, office_name, address_china, address_algeria, office_phone || null, algeria_phone, 'pending')
+    await db.prepare('INSERT INTO offices (id, name, phone, algeria_phone, wilaya, commune, status) VALUES (?,?,?,?,?,?,?)')
+      .run(officeId, office_name, phone_china || null, phone_algeria || null, wilaya || null, commune || null, 'pending')
     const hash = await hashPassword(String(password))
-    await db.prepare("INSERT INTO users (id, role, office_id, branch, name, phone, email, password_hash) VALUES (?,?,?,?,?,?,?,?)")
-      .run(uid(), 'manager', officeId, 'all', office_name, office_phone || null, em, hash)
-    res.json({ ok: true, message: 'تم إنشاء حسابك، بانتظار موافقة الإدارة' })
-  } catch (e) {
-    res.status(500).json({ error: e.message })
-  }
+    await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(uid(), 'manager', officeId, 'all', String(name), phone_algeria || null, phone_china || null, phone_algeria || null, em, hash)
+    res.json({ ok: true, message: 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة' })
+  } catch (e) { res.status(500).json({ error: e.message }) }
 })
 
+// ===== تسجيل عبر Google (يُستدعى بعد عودة البريد من Google) =====
+router.post('/register-google', async (req, res) => {
+  try {
+    const { google_token, type, name, office_name, phone_china, phone_algeria, passport, wilaya, commune, neighborhood } = req.body
+    let claims
+    try { claims = jwt.verify(String(google_token || ''), JWT_SECRET) } catch { return res.status(400).json({ error: 'انتهت صلاحية التحقق من Google، أعد المحاولة' }) }
+    const email = String(claims.email || '').toLowerCase().trim()
+    if (!email) return res.status(400).json({ error: 'بريد Google غير صالح' })
+    if (await db.prepare('SELECT * FROM users WHERE email=?').get(email)) return res.status(409).json({ error: 'هذا البريد مسجّل مسبقًا — سجّل الدخول بدلًا من ذلك' })
+    const t = type === 'office' || claims.type === 'office' ? 'office' : 'traveler'
+    if (t === 'traveler') {
+      if (!name || !passport) return res.status(400).json({ error: 'املأ الاسم ورقم الجواز' })
+      const id = uid()
+      const memberCode = makeCode('TRV')
+      await db.prepare(
+        'INSERT INTO users (id, role, name, phone, phone_china, phone_algeria, email, password_hash, passport, member_code, wilaya, commune, neighborhood) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      ).run(id, 'traveler', String(name), phone_algeria || phone_china || null, phone_china || null, phone_algeria || null, email, '', String(passport), memberCode, wilaya || null, commune || null, neighborhood || null)
+      const user = await db.prepare('SELECT * FROM users WHERE id=?').get(id)
+      return res.json({ token: signToken(user), user: publicUser(user) })
+    }
+    if (!name || !office_name || !phone_china || !phone_algeria) return res.status(400).json({ error: 'املأ كل الحقول' })
+    const officeId = uid()
+    await db.prepare('INSERT INTO offices (id, name, phone, algeria_phone, wilaya, commune, status) VALUES (?,?,?,?,?,?,?)')
+      .run(officeId, office_name, phone_china || null, phone_algeria || null, wilaya || null, commune || null, 'pending')
+    await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(uid(), 'manager', officeId, 'all', String(name), phone_algeria || null, phone_china || null, phone_algeria || null, email, '')
+    res.json({ ok: true, message: 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة' })
+  } catch (e) { res.status(500).json({ error: e.message }) }
+})
+
+// ===== تسجيل الدخول =====
 router.post('/login', async (req, res) => {
   try {
     const identifier = String((req.body.phone ?? req.body.email ?? req.body.username) || '').trim()
@@ -93,23 +129,31 @@ router.post('/login', async (req, res) => {
   }
 })
 
+// ===== Google OAuth: بدء العملية =====
 router.get('/google', (req, res) => {
-  if (!GOOGLE_CLIENT_ID) return res.status(500).send('Google login غير مُهيّأ — أضف GOOGLE_CLIENT_ID في server/config.js')
+  if (!GOOGLE_CLIENT_ID) return res.status(500).send('Google login غير مُهيّأ — أضف GOOGLE_CLIENT_ID')
+  const mode = req.query.mode === 'register' ? 'register' : 'login'
+  const type = req.query.type === 'office' ? 'office' : 'traveler'
+  const state = Buffer.from(JSON.stringify({ mode, type })).toString('base64url')
   const redirect = `${BASE_URL}/api/auth/google/callback`
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: redirect,
     response_type: 'code',
     scope: 'openid email profile',
-    prompt: 'select_account'
+    prompt: 'select_account',
+    state
   }).toString()
   res.redirect(url)
 })
 
+// ===== Google OAuth: العودة من Google =====
 router.get('/google/callback', async (req, res) => {
   try {
-    const { code } = req.query
+    const { code, state } = req.query
     if (!code) return res.redirect('/login')
+    let intent = { mode: 'login', type: 'traveler' }
+    try { intent = JSON.parse(Buffer.from(String(state || ''), 'base64url').toString('utf8')) } catch {}
     const redirect = `${BASE_URL}/api/auth/google/callback`
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
@@ -124,18 +168,20 @@ router.get('/google/callback', async (req, res) => {
     })
     const tokens = await tokenRes.json()
     if (!tokens.access_token) return res.redirect('/login')
-    const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: `Bearer ${tokens.access_token}` }
-    })
+    const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${tokens.access_token}` } })
     const info = await infoRes.json()
     const email = String(info.email || '').toLowerCase().trim()
     if (!email) return res.redirect('/login')
+    if (intent.mode === 'register') {
+      const regToken = jwt.sign({ email, name: info.name || '', type: intent.type }, JWT_SECRET, { expiresIn: '15m' })
+      return res.redirect(`/?google_reg=${encodeURIComponent(regToken)}`)
+    }
     let user = await db.prepare('SELECT * FROM users WHERE email=?').get(email)
     if (!user) {
       const id = uid()
       const memberCode = makeCode('TRV')
-      await db.prepare("INSERT INTO users (id, role, name, email, member_code) VALUES (?,?,?,?,?)")
-        .run(id, 'traveler', String(info.name || email), email, memberCode)
+      await db.prepare('INSERT INTO users (id, role, name, email, member_code, password_hash) VALUES (?,?,?,?,?,?)')
+        .run(id, 'traveler', String(info.name || email), email, memberCode, '')
       user = await db.prepare('SELECT * FROM users WHERE id=?').get(id)
     }
     res.redirect(`/?token=${encodeURIComponent(signToken(user))}`)
@@ -144,6 +190,7 @@ router.get('/google/callback', async (req, res) => {
   }
 })
 
+// ===== التفعيل =====
 router.post('/activate', requireAuth, async (req, res) => {
   if (req.user.role !== 'manager' && req.user.role !== 'staff') return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(req.user.office_id)
@@ -155,6 +202,7 @@ router.post('/activate', requireAuth, async (req, res) => {
   res.json({ ok: true })
 })
 
+// ===== بياناتي =====
 router.get('/me', requireAuth, async (req, res) => {
   const u = req.user
   let needs_activation = false

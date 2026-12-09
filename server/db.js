@@ -162,10 +162,21 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_payments_office ON payments(office_id)`
 ]
 
+const MIGRATIONS = [
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_china TEXT',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_algeria TEXT',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS wilaya TEXT',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS commune TEXT',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS neighborhood TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS wilaya TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT'
+]
+
 let schemaReady = false
 export async function initDb() {
   if (schemaReady) return
   for (const stmt of SCHEMA) await pool.query(stmt)
+  for (const stmt of MIGRATIONS) await pool.query(stmt)
   schemaReady = true
 }
 

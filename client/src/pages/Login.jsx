@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
 import { useAuth } from '../AuthContext'
 import { ErrorBox, Field, SuccessBox } from '../components/ui'
+import WilayaCommune from '../components/WilayaCommune'
 
 function CodeInput({ value, onChange }) {
   const refs = [useRef(null), useRef(null), useRef(null)]
@@ -43,10 +44,20 @@ function Brand() {
   )
 }
 
+function decodeJwt(token) {
+  try {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const json = decodeURIComponent(atob(base64).split('').map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''))
+    return JSON.parse(json)
+  } catch { return null }
+}
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
 export default function Login() {
   const { login, register, setUser } = useAuth()
-  const [view, setView] = useState('login') // 'login' | 'register'
-  const [accType, setAccType] = useState('traveler') // 'traveler' | 'office'
+  const [view, setView] = useState('login')
+  const [accType, setAccType] = useState('traveler')
   const [regStep, setRegStep] = useState(1)
   const [step, setStep] = useState('form')
   const [pendingUser, setPendingUser] = useState(null)
@@ -54,53 +65,91 @@ export default function Login() {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [trackCode, setTrackCode] = useState('')
+  const [googleReg, setGoogleReg] = useState('')
+  const [googleEmail, setGoogleEmail] = useState('')
   const [email, setEmail] = useState('')
+  const [pw, setPw] = useState('')
   const [name, setName] = useState('')
+  const [phoneChina, setPhoneChina] = useState('')
+  const [phoneAlgeria, setPhoneAlgeria] = useState('')
   const [passport, setPassport] = useState('')
-  const [phone, setPhone] = useState('')
-  const [office, setOffice] = useState({ office_name: '', office_phone: '', address_china: '', address_algeria: '', algeria_phone: '' })
+  const [wilaya, setWilaya] = useState('')
+  const [commune, setCommune] = useState('')
+  const [neighborhood, setNeighborhood] = useState('')
+  const [officeName, setOfficeName] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [busy, setBusy] = useState(false)
   const nav = useNavigate()
 
-  const of = (k) => (e) => setOffice({ ...office, [k]: e.target.value })
   const homeOf = (u) => u.role === 'admin' ? '/admin' : u.role === 'traveler' ? '/traveler' : (u.branch === 'algeria' ? '/algeria' : '/china')
   const isSecret = view === 'login' && identifier.trim().toLowerCase() === 'mepirf'
   const pickType = (t) => { setAccType(t); setRegStep(1); setErr(''); setOk('') }
-  const gotoLogin = () => { setView('login'); setErr(''); setOk('') }
-  const gotoRegister = () => { setView('register'); setRegStep(1); setAccType('traveler'); setErr(''); setOk('') }
+  const gotoLogin = () => { setView('login'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
+  const gotoRegister = () => { setView('register'); setRegStep(1); setAccType('traveler'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
   const track = (e) => {
     e.preventDefault()
-    const code = trackCode.trim().toUpperCase()
-    if (code) nav('/track/' + encodeURIComponent(code))
+    const c = trackCode.trim().toUpperCase()
+    if (c) nav('/track/' + encodeURIComponent(c))
   }
 
-  const submit = async (e) => {
-    e.preventDefault(); setErr(''); setOk('')
-    if (view === 'login') {
-      setBusy(true)
-      try {
-        const res = await login(identifier, password)
-        if (res.needs_activation) { setPendingUser(res.user); setCode(['', '', '']); setStep('activate') }
-        else nav(homeOf(res.user))
-      } catch (e2) { setErr(e2.response?.data?.error || 'حدث خطأ') } finally { setBusy(false) }
-      return
+  // التقاط عودة Google للتسجيل
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const reg = params.get('google_reg')
+    if (reg) {
+      const claims = decodeJwt(reg)
+      window.history.replaceState({}, '', window.location.pathname)
+      if (claims) {
+        setView('register')
+        setAccType(claims.type === 'office' ? 'office' : 'traveler')
+        setGoogleReg(reg)
+        setGoogleEmail(claims.email || '')
+        setName((n) => n || claims.name || '')
+        setRegStep(2)
+      }
     }
-    if (regStep === 1) {
-      if (!email || password.length < 6) { setErr('أدخل البريد الإلكتروني وكلمة سر (6 أحرف على الأقل)'); return }
+  }, [])
+
+  const submitLogin = async (e) => {
+    e.preventDefault(); setErr(''); setOk(''); setBusy(true)
+    try {
+      const res = await login(identifier, password)
+      if (res.needs_activation) { setPendingUser(res.user); setCode(['', '', '']); setStep('activate') }
+      else nav(homeOf(res.user))
+    } catch (e2) { setErr(e2.response?.data?.error || 'حدث خطأ') } finally { setBusy(false) }
+  }
+
+  const submitReg = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    // خطوة 1: البريد + كلمة السر (إن لم يكن تسجيل Google)
+    if (!googleReg && regStep === 1) {
+      if (!EMAIL_RE.test(email)) { setErr('أدخل بريدًا إلكترونيًا صحيحًا'); return }
+      if (pw.length < 6) { setErr('كلمة السر 6 أحرف على الأقل'); return }
       setRegStep(2)
       return
     }
+    // خطوة 2: البيانات
     setBusy(true)
     try {
-      if (accType === 'traveler') {
-        await register({ email, password, name, passport, phone })
+      if (googleReg) {
+        const payload = { google_token: googleReg, type: accType, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune, neighborhood, office_name: officeName, passport }
+        const r = await api.post('/auth/register-google', payload)
+        if (r.data.token) {
+          localStorage.setItem('chinadz_token', r.data.token)
+          localStorage.setItem('chinadz_user', JSON.stringify(r.data.user))
+          setUser(r.data.user)
+          nav('/traveler')
+        } else {
+          setOk(r.data.message || 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة')
+          gotoLogin()
+        }
+      } else if (accType === 'traveler') {
+        await register({ email, password: pw, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, passport, wilaya, commune, neighborhood })
         nav('/traveler')
       } else {
-        await api.post('/auth/register-office', { email, password, ...office })
-        setOk('تم إرسال طلب تسجيل مكتبك — بانتظار موافقة الإدارة')
-        setOffice({ office_name: '', office_phone: '', address_china: '', address_algeria: '', algeria_phone: '' })
+        const r = await api.post('/auth/register-office', { email, password: pw, name, office_name: officeName, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune })
+        setOk(r.data.message || 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة')
         gotoLogin()
       }
     } catch (e2) { setErr(e2.response?.data?.error || 'حدث خطأ') } finally { setBusy(false) }
@@ -115,6 +164,8 @@ export default function Login() {
       nav(homeOf(pendingUser))
     } catch (e2) { setErr(e2.response?.data?.error || 'حدث خطأ') } finally { setBusy(false) }
   }
+
+  const googleRegisterUrl = `/api/auth/google?mode=register&type=${accType}`
 
   if (step === 'activate') {
     return (
@@ -135,20 +186,18 @@ export default function Login() {
 
   const btnLabel = busy ? 'انتظار…'
     : view === 'login' ? (isSecret ? 'دخول إلى لوحة التحكم' : 'دخول')
-    : regStep === 1 ? 'متابعة'
+    : (!googleReg && regStep === 1) ? 'متابعة'
     : accType === 'traveler' ? 'إنشاء الحساب'
     : 'إرسال طلب التسجيل'
 
-  // ===== عرض تسجيل الدخول =====
+  // ===== تسجيل الدخول =====
   if (view === 'login') {
     return (
       <div className="login-page">
         <div className="login-box">
           <Brand />
-
           <ErrorBox>{err}</ErrorBox>
-
-          <form onSubmit={submit}>
+          <form onSubmit={submitLogin}>
             <Field label="البريد الإلكتروني أو رقم الهاتف">
               <input className="input" dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus />
             </Field>
@@ -163,19 +212,16 @@ export default function Login() {
           </form>
 
           <div className="divider"><span>أو</span></div>
-
           <a href="/api/auth/google" className="btn google-btn">
             <span className="g-logo">G</span>
             المتابعة عبر Google
           </a>
 
           <div className="divider"><span>أو</span></div>
-
           <p className="small muted center" style={{ marginBottom: '0.5rem' }}>ليس لديك حساب بعد؟</p>
           <button className="btn outline" style={{ width: '100%' }} onClick={gotoRegister}>تسجيل جديد</button>
 
           <div className="divider"><span>أو</span></div>
-
           <div className="track-box">
             <div className="track-title">📦 تتبع شحنتك</div>
             <p className="small muted" style={{ margin: '0 0 0.6rem', textAlign: 'center' }}>أدخل كود السلعة لمعرفة مكانها الآن</p>
@@ -189,21 +235,21 @@ export default function Login() {
     )
   }
 
-  // ===== عرض التسجيل =====
+  // ===== التسجيل =====
+  const isTraveler = accType === 'traveler'
   return (
     <div className="login-page">
-      <div className="login-box">
+      <div className="login-box" style={{ maxWidth: 520 }}>
         <Brand />
         <h2 className="center" style={{ fontSize: '1.15rem', margin: '0.2rem 0 0.3rem' }}>إنشاء حساب جديد</h2>
-        <p className="small muted center mb">اختر نوع الحساب الذي تريد إنشاءه</p>
 
         <div className="acc-cards">
-          <button type="button" className={`acc-card ${accType === 'traveler' ? 'active' : ''}`} onClick={() => pickType('traveler')}>
+          <button type="button" className={`acc-card ${isTraveler ? 'active' : ''}`} onClick={() => pickType('traveler')}>
             <span className="acc-icon">🧳</span>
             <span className="acc-title">مسافر</span>
             <span className="acc-desc">توصيل السلع من الصين إلى الجزائر</span>
           </button>
-          <button type="button" className={`acc-card ${accType === 'office' ? 'active' : ''}`} onClick={() => pickType('office')}>
+          <button type="button" className={`acc-card ${!isTraveler ? 'active' : ''}`} onClick={() => pickType('office')}>
             <span className="acc-icon">🏢</span>
             <span className="acc-title">مكتب شحن</span>
             <span className="acc-desc">مكتب في الصين ومكتب في الجزائر</span>
@@ -213,38 +259,62 @@ export default function Login() {
         <ErrorBox>{err}</ErrorBox>
         <SuccessBox>{ok}</SuccessBox>
 
-        <form onSubmit={submit}>
-          {regStep === 1 && (
-            <>
-              <Field label="البريد الإلكتروني (Gmail / Yahoo / Hotmail)"><input className="input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-              <Field label="كلمة السر"><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} /></Field>
-            </>
-          )}
+        {/* تسجيل Google */}
+        {!googleReg ? (
+          <>
+            <a href={googleRegisterUrl} className="btn google-btn" style={{ width: '100%' }}>
+              <span className="g-logo">G</span>
+              التسجيل عبر Gmail
+            </a>
+            <div className="divider"><span>أو بالبريد الإلكتروني</span></div>
 
-          {accType === 'traveler' && regStep === 2 && (
-            <>
-              <Field label="اسم ولقب المسافر"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+            {regStep === 1 && (
+              <form onSubmit={submitReg}>
+                <Field label="البريد الإلكتروني (Gmail / Yahoo / Hotmail)">
+                  <input className="input" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                </Field>
+                <Field label="كلمة السر">
+                  <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} />
+                </Field>
+                <button className="btn primary" style={{ width: '100%' }}>متابعة</button>
+              </form>
+            )}
+          </>
+        ) : (
+          <div className="small muted center mb">
+            تم التحقق من Gmail: <b dir="ltr">{googleEmail}</b>
+          </div>
+        )}
+
+        {/* البيانات (الخطوة 2) */}
+        {(regStep === 2 || googleReg) && (
+          <form onSubmit={submitReg}>
+            <Field label="الاسم واللقب"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+
+            {!isTraveler && (
+              <Field label="اسم المكتب"><input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} required /></Field>
+            )}
+
+            <div className="row">
+              <Field label="رقم الهاتف الصيني"><input className="input" dir="ltr" value={phoneChina} onChange={(e) => setPhoneChina(e.target.value)} required={!isTraveler} /></Field>
+              <Field label="رقم الهاتف الجزائري"><input className="input" dir="ltr" value={phoneAlgeria} onChange={(e) => setPhoneAlgeria(e.target.value)} required={!isTraveler} /></Field>
+            </div>
+
+            {isTraveler && (
               <Field label="رقم جواز السفر"><input className="input" dir="ltr" value={passport} onChange={(e) => setPassport(e.target.value)} required /></Field>
-              <div className="small" style={{ color: 'var(--amber)', marginBottom: '0.6rem' }}>⚠ تأكد من صحة رقم جواز السفر قبل التأكيد.</div>
-              <Field label="رقم الهاتف (الجزائري أو الصيني)"><input className="input" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} required /></Field>
-            </>
-          )}
+            )}
 
-          {accType === 'office' && regStep === 2 && (
-            <>
-              <Field label="اسم المكتب"><input className="input" value={office.office_name} onChange={of('office_name')} required /></Field>
-              <Field label="رقم الهاتف"><input className="input" dir="ltr" value={office.office_phone} onChange={of('office_phone')} /></Field>
-              <Field label="مكان المكتب الصيني (بالتفصيل)"><textarea className="input" rows={2} value={office.address_china} onChange={of('address_china')} required /></Field>
-              <Field label="مكان المكتب في الجزائر (بالتفصيل)"><textarea className="input" rows={2} value={office.address_algeria} onChange={of('address_algeria')} required /></Field>
-              <Field label="رقم هاتف المكتب الجزائري"><input className="input" dir="ltr" value={office.algeria_phone} onChange={of('algeria_phone')} required /></Field>
-            </>
-          )}
+            <WilayaCommune wilaya={wilaya} commune={commune} onWilaya={(v) => { setWilaya(v); setCommune('') }} onCommune={setCommune} />
+            {isTraveler && (
+              <Field label="الحي"><input className="input" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} /></Field>
+            )}
 
-          <button className="btn primary" style={{ width: '100%', marginTop: '0.5rem' }} disabled={busy}>{btnLabel}</button>
-          {regStep === 2 && (
-            <button type="button" className="btn ghost" style={{ width: '100%', marginTop: '0.4rem' }} onClick={() => setRegStep(1)}>رجوع</button>
-          )}
-        </form>
+            <button className="btn primary" style={{ width: '100%', marginTop: '0.5rem' }} disabled={busy}>{btnLabel}</button>
+            {!googleReg && (
+              <button type="button" className="btn ghost" style={{ width: '100%', marginTop: '0.4rem' }} onClick={() => setRegStep(1)}>رجوع</button>
+            )}
+          </form>
+        )}
 
         <button className="btn ghost" style={{ width: '100%', marginTop: '0.6rem' }} onClick={gotoLogin}>لديك حساب؟ سجّل الدخول</button>
       </div>

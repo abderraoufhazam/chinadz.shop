@@ -23,7 +23,10 @@ export function makeClientCode() {
 }
 
 export const hashPassword = (pw) => bcrypt.hash(pw, 10)
-export const verifyPassword = (pw, hash) => bcrypt.compare(pw, hash)
+export const verifyPassword = (pw, hash) => {
+  if (!hash) return Promise.resolve(false)
+  return bcrypt.compare(pw, hash).catch(() => false)
+}
 
 export const now = () => new Date().toISOString()
 
