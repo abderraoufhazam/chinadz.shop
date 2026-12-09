@@ -3,6 +3,7 @@ import api from '../api'
 import { Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
+import Invoice from '../components/Invoice'
 
 export default function AlgeriaOffice() {
   const [list, setList] = useState([])
@@ -10,6 +11,7 @@ export default function AlgeriaOffice() {
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [trackFor, setTrackFor] = useState(null)
+  const [invoiceFor, setInvoiceFor] = useState(null)
   const [damageFor, setDamageFor] = useState(null)
   const [damagedPieces, setDamagedPieces] = useState('')
 
@@ -36,6 +38,8 @@ export default function AlgeriaOffice() {
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
+      {(s.client_total_final > 0 || s.client_total > 0) && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'client' })}>فاتورة الزبون</button>}
+      {s.traveler_total > 0 && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'traveler' })}>فاتورة المسافر</button>}
       {s.status === 'in_transit' && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>تم توصيل</button>}
       {s.status === 'arrived' && (
         <>
@@ -97,6 +101,7 @@ export default function AlgeriaOffice() {
       )}
 
       {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
+      {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
     </>
   )
 }

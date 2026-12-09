@@ -4,6 +4,7 @@ import { Badge, Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
 import WilayaCommune from '../components/WilayaCommune'
+import Invoice from '../components/Invoice'
 
 const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_kg', client_rate: '' }
 const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
@@ -21,6 +22,7 @@ export default function ChinaOffice() {
   const [deliverFor, setDeliverFor] = useState(null)
   const [result, setResult] = useState(null)
   const [trackFor, setTrackFor] = useState(null)
+  const [invoiceFor, setInvoiceFor] = useState(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [goods, setGoods] = useState(EMPTY_GOODS)
@@ -108,6 +110,8 @@ export default function ChinaOffice() {
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
+      {(s.client_total_final > 0 || s.client_total > 0) && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'client' })}>فاتورة الزبون</button>}
+      {s.traveler_total > 0 && <button className="btn sm" onClick={() => setInvoiceFor({ s, type: 'traveler' })}>فاتورة المسافر</button>}
       {s.status === 'received_china' && (
         <>
           <button className="btn sm primary" onClick={() => setDeliverFor(s)}>توصيل السلعة</button>
@@ -376,6 +380,7 @@ export default function ChinaOffice() {
       )}
 
       {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
+      {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
     </>
   )
 }

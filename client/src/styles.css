@@ -211,3 +211,28 @@ tr:hover td { background: #fafbfc; }
 .stage-time { font-size: 0.78rem; color: var(--muted); margin-top: 1px; }
 .stage-photo { max-width: 180px; border-radius: 8px; margin-top: 0.45rem; display: block; border: 1px solid var(--border); }
 .stage-edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 0.45rem; }
+
+/* ===== الفواتير ===== */
+.invoice-sheet { background: #fff; color: #0f172a; padding: 1.1rem; border: 1px solid var(--border); border-radius: 10px; }
+.invoice-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.7rem; margin-bottom: 0.7rem; flex-wrap: wrap; }
+.invoice-brand { display: flex; align-items: center; gap: 0.5rem; }
+.invoice-brand .logo { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), #6ea8fe); color: #fff; display: grid; place-items: center; font-weight: 800; }
+.invoice-title { font-size: 1.15rem; font-weight: 800; color: var(--primary); }
+.invoice-meta { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.6rem; flex-wrap: wrap; }
+.invoice-table { width: 100%; border-collapse: collapse; }
+.invoice-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
+.invoice-table td.k { color: var(--muted); font-weight: 600; width: 42%; }
+.invoice-total-row { display: flex; justify-content: space-between; align-items: center; margin-top: 0.8rem; padding: 0.7rem 0.8rem; background: #eef4ff; border-radius: 10px; font-size: 1rem; font-weight: 700; }
+.invoice-amount { color: var(--primary); font-size: 1.3rem; font-weight: 800; }
+.invoice-foot { margin-top: 0.9rem; text-align: center; font-size: 0.78rem; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 0.5rem; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .invoice-sheet, .invoice-sheet * { visibility: visible; }
+  .invoice-sheet { position: absolute; left: 0; top: 0; width: 100%; border: none; padding: 0; }
+  .no-print, .modal-head, .topbar { display: none !important; }
+  .overlay { position: static !important; background: none !important; padding: 0 !important; }
+  .modal { position: static !important; box-shadow: none !important; max-width: 100% !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
+}
