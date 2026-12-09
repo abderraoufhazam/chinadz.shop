@@ -1,0 +1,81 @@
+import { Badge, Modal, fmt, fmtDate, statusColor } from './ui'
+
+function Row({ k, v, ltr, strong }) {
+  return (
+    <div className="detail-row">
+      <span className="k">{k}</span>
+      <span className={strong ? 'strong' : ''} dir={ltr ? 'ltr' : undefined}>{v || v === 0 ? v : '—'}</span>
+    </div>
+  )
+}
+
+export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoice }) {
+  const fees = Array.isArray(s.extra_fees) ? s.extra_fees : []
+  return (
+    <Modal title={`تفاصيل السلعة — ${s.code}`} onClose={onClose} wide>
+      <div className="between mb">
+        <Badge color={statusColor(s.status)}>{s.status_label}</Badge>
+        <div className="small muted">تاريخ الإنشاء: {fmtDate(s.created_at)}</div>
+      </div>
+
+      <div className="grid grid-2">
+        <div className="detail-box">
+          <h3 className="detail-title">الزبون</h3>
+          <Row k="الاسم" v={s.client_name} />
+          <Row k="الهاتف" v={s.client_phone} ltr />
+          <Row k="كود الزبون" v={s.client_code} ltr />
+          <Row k="نوع التسعير" v={s.client_mode === 'per_piece' ? 'بالقطعة' : 'بالكيلوغرام'} />
+          <Row k="سعر الوحدة" v={fmt(s.client_rate || 0)} />
+          <Row k="الإجمالي" v={fmt(s.client_total || 0)} />
+          {fees.length > 0 && <Row k="رسوم إضافية" v={fees.map((f) => `${f.label}: ${fmt(f.amount)}`).join(' • ')} />}
+          <Row k="الإجمالي النهائي" v={fmt(s.client_total_final || 0)} strong />
+        </div>
+
+        <div className="detail-box">
+          <h3 className="detail-title">المسافر</h3>
+          <Row k="الاسم" v={s.traveler_name} />
+          <Row k="هاتف الصين" v={s.traveler_phone_china} ltr />
+          <Row k="هاتف الجزائر" v={s.traveler_phone_algeria} ltr />
+          <Row k="الجواز" v={s.traveler_passport} ltr />
+          <Row k="الولاية / البلدية" v={[s.traveler_wilaya, s.traveler_commune].filter(Boolean).join(' • ')} />
+          <Row k="نوع التسعير" v={s.traveler_mode === 'per_piece' ? 'بالقطعة' : 'بالكيلوغرام'} />
+          <Row k="سعر الوحدة" v={fmt(s.traveler_rate || 0)} />
+          <Row k="الأجرة" v={fmt(s.traveler_total || 0)} strong />
+        </div>
+      </div>
+
+      <div className="detail-box mt">
+        <h3 className="detail-title">السلعة</h3>
+        <div className="grid grid-2">
+          <div>
+            <Row k="الوصف" v={s.description} />
+            <Row k="عدد القطع" v={s.pieces} />
+            <Row k="وزن القطعة" v={s.weight_per_piece ? s.weight_per_piece + ' كلغ' : null} />
+            <Row k="الوزن الإجمالي" v={s.weight_kg ? s.weight_kg + ' كلغ' : null} />
+          </div>
+          <div>
+            <Row k="المسار" v={[s.city_china, s.city_algeria].filter(Boolean).join(' ← ')} />
+            <Row k="الوصول المتوقع" v={s.expected_arrival} />
+            <Row k="دفع المسافر" v={s.paid_traveler ? '✓ نعم' : 'لا'} />
+            <Row k="دفع الزبون" v={s.paid_client ? '✓ نعم' : 'لا'} />
+          </div>
+        </div>
+        {s.damaged_pieces > 0 && <Row k="القطع المتلفة" v={`${s.damaged_pieces} (تعويض ${fmt(s.damage_total)})`} />}
+      </div>
+
+      {Array.isArray(s.photos) && s.photos.length > 0 && (
+        <div className="detail-box mt">
+          <h3 className="detail-title">صور السلعة</h3>
+          <div className="photos">{s.photos.map((p, i) => <img key={i} src={String(p).startsWith('data:') ? p : `/uploads/${p}`} alt="" />)}</div>
+        </div>
+      )}
+
+      <div className="modal-actions">
+        {onInvoice && <button className="btn" onClick={() => onInvoice('client')}>فاتورة الزبون</button>}
+        {onInvoice && s.traveler_total > 0 && <button className="btn" onClick={() => onInvoice('traveler')}>فاتورة المسافر</button>}
+        {onTrack && <button className="btn" onClick={onTrack}>تتبع</button>}
+        <button className="btn primary" onClick={onClose}>إغلاق</button>
+      </div>
+    </Modal>
+  )
+}

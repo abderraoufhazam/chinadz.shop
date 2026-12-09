@@ -5,6 +5,7 @@ import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
 import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
+import ShipmentDetails from '../components/ShipmentDetails'
 
 const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_kg', client_rate: '' }
 const EMPTY_CLIENT = { name: '', phone: '', national_id: '', wilaya: '', commune: '' }
@@ -23,6 +24,7 @@ export default function ChinaOffice() {
   const [result, setResult] = useState(null)
   const [trackFor, setTrackFor] = useState(null)
   const [invoiceFor, setInvoiceFor] = useState(null)
+  const [detailsFor, setDetailsFor] = useState(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [goods, setGoods] = useState(EMPTY_GOODS)
@@ -143,7 +145,7 @@ export default function ChinaOffice() {
             <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>
           </div>
           <Card>
-            {list.length === 0 ? <Empty text="لا سلع بعد" /> : <ShipmentTable rows={list} actions={actions} />}
+            {list.length === 0 ? <Empty text="لا سلع بعد" /> : <ShipmentTable rows={list} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
           </Card>
         </>
       )}
@@ -381,6 +383,14 @@ export default function ChinaOffice() {
 
       {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
       {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
+      {detailsFor && (
+        <ShipmentDetails
+          shipment={detailsFor}
+          onClose={() => setDetailsFor(null)}
+          onTrack={() => { setTrackFor(detailsFor); setDetailsFor(null) }}
+          onInvoice={(type) => { setInvoiceFor({ s: detailsFor, type }); setDetailsFor(null) }}
+        />
+      )}
     </>
   )
 }

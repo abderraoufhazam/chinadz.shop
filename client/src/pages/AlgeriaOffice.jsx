@@ -4,6 +4,7 @@ import { Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../compone
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
 import Invoice from '../components/Invoice'
+import ShipmentDetails from '../components/ShipmentDetails'
 
 export default function AlgeriaOffice() {
   const [list, setList] = useState([])
@@ -12,6 +13,7 @@ export default function AlgeriaOffice() {
   const [ok, setOk] = useState('')
   const [trackFor, setTrackFor] = useState(null)
   const [invoiceFor, setInvoiceFor] = useState(null)
+  const [detailsFor, setDetailsFor] = useState(null)
   const [damageFor, setDamageFor] = useState(null)
   const [damagedPieces, setDamagedPieces] = useState('')
 
@@ -62,12 +64,12 @@ export default function AlgeriaOffice() {
 
       <Card>
         <h2>شحنات قادمة ({arriving.length})</h2>
-        {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving} actions={actions} />}
+        {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
       </Card>
 
       <Card style={{ marginTop: '0.8rem' }}>
         <h2>أرشيف التسليم ({done.length})</h2>
-        {done.length === 0 ? <Empty text="لا شيء بعد" /> : <ShipmentTable rows={done} actions={actions} />}
+        {done.length === 0 ? <Empty text="لا شيء بعد" /> : <ShipmentTable rows={done} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
       </Card>
 
       <Card style={{ marginTop: '0.8rem' }}>
@@ -102,6 +104,14 @@ export default function AlgeriaOffice() {
 
       {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
       {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
+      {detailsFor && (
+        <ShipmentDetails
+          shipment={detailsFor}
+          onClose={() => setDetailsFor(null)}
+          onTrack={() => { setTrackFor(detailsFor); setDetailsFor(null) }}
+          onInvoice={(type) => { setInvoiceFor({ s: detailsFor, type }); setDetailsFor(null) }}
+        />
+      )}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { Badge, fmt, statusColor } from './ui'
 
-export default function ShipmentTable({ rows, actions }) {
+export default function ShipmentTable({ rows, actions, onRowClick }) {
   return (
     <div className="table-wrap">
       <table>
@@ -19,7 +19,12 @@ export default function ShipmentTable({ rows, actions }) {
         </thead>
         <tbody>
           {rows.map((s) => (
-            <tr key={s.id}>
+            <tr
+              key={s.id}
+              onClick={onRowClick ? () => onRowClick(s) : undefined}
+              style={onRowClick ? { cursor: 'pointer' } : undefined}
+              title={onRowClick ? 'اضغط لعرض التفاصيل' : undefined}
+            >
               <td>
                 <b>{s.code}</b>
                 {s.traveler_code && <div className="small muted" dir="ltr">{s.traveler_code}</div>}
@@ -31,7 +36,7 @@ export default function ShipmentTable({ rows, actions }) {
               <td>{s.traveler_name || '—'}</td>
               <td className="money">{s.traveler_total ? fmt(s.traveler_total) : '—'}</td>
               <td><Badge color={statusColor(s.status)}>{s.status_label}</Badge></td>
-              <td style={{ whiteSpace: 'nowrap' }}>{actions ? actions(s) : null}</td>
+              <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>{actions ? actions(s) : null}</td>
             </tr>
           ))}
         </tbody>
