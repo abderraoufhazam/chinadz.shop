@@ -12,7 +12,10 @@ export default function Layout() {
   return (
     <>
       <div className="topbar">
-        <div className="brand"><span className="logo">CD</span> ChinaDz</div>
+        <div className="brand">
+          {user?.office?.logo ? <img src={user.office.logo} alt="" className="topbar-logo" /> : <span className="logo">CD</span>}
+          <span>{user?.office?.name || 'ChinaDz'}</span>
+        </div>
         <nav className="nav">
           {isAdmin && <NavLink to="/admin">لوحة التحكم</NavLink>}
           {isTraveler && <NavLink to="/traveler">شحناتي</NavLink>}

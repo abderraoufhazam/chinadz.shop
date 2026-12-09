@@ -46,6 +46,7 @@ const SCHEMA = [
     rating DOUBLE PRECISION DEFAULT 0,
     rating_count INTEGER DEFAULT 0,
     subscription_code TEXT,
+    logo TEXT,
     status TEXT DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now()
   )`,
@@ -169,7 +170,8 @@ const MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS commune TEXT',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS neighborhood TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS wilaya TEXT',
-  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT'
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT'
 ]
 
 let schemaReady = false

@@ -2,7 +2,7 @@ import { Router } from 'express'
 import jwt from 'jsonwebtoken'
 import { db } from '../db.js'
 import { requireAuth, signToken } from '../auth.js'
-import { hashPassword, verifyPassword, uid, makeCode } from '../util.js'
+import { hashPassword, verifyPassword, uid, makeCode, saveImage } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
 const router = Router()
@@ -30,6 +30,15 @@ export function publicUser(u) {
     commune: u.commune,
     neighborhood: u.neighborhood
   }
+}
+
+async function publicUserWithOffice(u) {
+  const pu = publicUser(u)
+  if (u.office_id) {
+    const office = await db.prepare('SELECT id, name, logo FROM offices WHERE id=?').get(u.office_id)
+    if (office) pu.office = office
+  }
+  return pu
 }
 
 // ===== تسجيل مسافر (بريد + كلمة سر) =====
@@ -72,7 +81,7 @@ router.post('/register-office', async (req, res) => {
 // ===== تسجيل عبر Google (يُستدعى بعد عودة البريد من Google) =====
 router.post('/register-google', async (req, res) => {
   try {
-    const { google_token, type, name, office_name, phone_china, phone_algeria, passport, wilaya, commune, neighborhood } = req.body
+    const { google_token, type, name, office_name, phone_china, phone_algeria, passport, wilaya, commune, neighborhood, logo } = req.body
     let claims
     try { claims = jwt.verify(String(google_token || ''), JWT_SECRET) } catch { return res.status(400).json({ error: 'انتهت صلاحية التحقق من Google، أعد المحاولة' }) }
     const email = String(claims.email || '').toLowerCase().trim()
@@ -107,8 +116,10 @@ router.post('/register-google', async (req, res) => {
     }
     if (!name || !office_name) return res.status(400).json({ error: 'املأ كل الحقول' })
     const officeId = uid()
-    await db.prepare('INSERT INTO offices (id, name, phone, algeria_phone, wilaya, commune, status) VALUES (?,?,?,?,?,?,?)')
-      .run(officeId, office_name, cz || null, dz || null, wilaya || null, commune || null, 'pending')
+    let logoData = null
+    if (logo) { try { logoData = saveImage(String(logo)) } catch {} }
+    await db.prepare('INSERT INTO offices (id, name, phone, algeria_phone, wilaya, commune, logo, status) VALUES (?,?,?,?,?,?,?,?)')
+      .run(officeId, office_name, cz || null, dz || null, wilaya || null, commune || null, logoData, 'pending')
     await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(uid(), 'manager', officeId, 'all', String(name).trim(), dz || null, cz || null, dz || null, email, '')
     res.json({ ok: true, message: 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة' })
@@ -143,7 +154,7 @@ router.post('/login', async (req, res) => {
         needs_activation = true
       }
     }
-    res.json({ token: signToken(user), user: publicUser(user), needs_activation })
+    res.json({ token: signToken(user), user: await publicUserWithOffice(user), needs_activation })
   } catch (e) {
     res.status(500).json({ error: e.message })
   }
@@ -230,7 +241,7 @@ router.get('/me', requireAuth, async (req, res) => {
     const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(u.office_id)
     needs_activation = !!(office && office.status === 'pending' && office.subscription_code)
   }
-  res.json({ user: publicUser(u), needs_activation })
+  res.json({ user: await publicUserWithOffice(u), needs_activation })
 })
 
 export default router

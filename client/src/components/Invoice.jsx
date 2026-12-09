@@ -1,6 +1,9 @@
+import { useAuth } from '../AuthContext'
 import { Modal, fmt, fmtDate } from './ui'
 
 export default function Invoice({ shipment, type, onClose }) {
+  const { user } = useAuth()
+  const office = user?.office || {}
   const isClient = type === 'client'
   const price = isClient ? (shipment.client_total_final || 0) : (shipment.traveler_total || 0)
   const personName = isClient ? shipment.client_name : shipment.traveler_name
@@ -11,44 +14,40 @@ export default function Invoice({ shipment, type, onClose }) {
   const date = fmtDate(shipment.created_at)
 
   return (
-    <Modal title={isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'} onClose={onClose} wide>
+    <Modal title={isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'} onClose={onClose}>
       <div className="invoice-sheet" dir="rtl">
-        <div className="invoice-head">
-          <div className="invoice-brand">
-            <span className="logo">CD</span>
+        <div className="inv-header">
+          <div className="inv-brand">
+            {office.logo ? <img className="inv-logo" src={office.logo} alt={office.name || 'شعار'} /> : <span className="inv-logo-fallback">CD</span>}
             <div>
-              <div className="brand-name">ChinaDz</div>
-              <div className="brand-sub">منصة شحن السلع من الصين إلى الجزائر</div>
+              <div className="inv-office-name">{office.name || 'ChinaDz'}</div>
+              <div className="inv-office-sub">منصة شحن السلع من الصين إلى الجزائر</div>
             </div>
           </div>
-          <div className="invoice-title">{isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'}</div>
+          <div className="inv-type">{isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'}</div>
         </div>
 
-        <div className="invoice-meta">
-          <div>رقم الفاتورة: <b dir="ltr">{shipment.code}</b></div>
-          <div>التاريخ: {date}</div>
+        <div className="inv-meta">
+          <span>رقم: <b dir="ltr">{shipment.code}</b></span>
+          <span>{date}</span>
         </div>
 
-        <table className="invoice-table">
-          <tbody>
-            <tr><td className="k">{isClient ? 'اسم الزبون' : 'اسم المسافر'}</td><td>{personName || '—'}</td></tr>
-            <tr><td className="k">الهاتف</td><td dir="ltr">{personPhone || '—'}</td></tr>
-            {isClient && <tr><td className="k">كود الزبون</td><td dir="ltr">{shipment.client_code || '—'}</td></tr>}
-            {!isClient && <tr><td className="k">رقم الجواز</td><td dir="ltr">{shipment.traveler_passport || '—'}</td></tr>}
-            <tr><td className="k">وصف السلعة</td><td>{shipment.description || '—'}</td></tr>
-            <tr><td className="k">عدد القطع</td><td>{shipment.pieces || '—'}</td></tr>
-            <tr><td className="k">الوزن</td><td>{shipment.weight_kg ? shipment.weight_kg + ' كلغ' : '—'}</td></tr>
-            <tr><td className="k">نوع التسعير</td><td>{mode === 'per_piece' ? 'بالقطعة' : 'بالكيلوغرام'}</td></tr>
-            <tr><td className="k">سعر الوحدة</td><td>{fmt(rate || 0)} {rateUnit}</td></tr>
-          </tbody>
-        </table>
+        <div className="inv-rows">
+          <div className="inv-row"><span className="k">{isClient ? 'الزبون' : 'المسافر'}</span><span>{personName || '—'}</span></div>
+          <div className="inv-row"><span className="k">الهاتف</span><span dir="ltr">{personPhone || '—'}</span></div>
+          {isClient && <div className="inv-row"><span className="k">كود الزبون</span><span dir="ltr">{shipment.client_code || '—'}</span></div>}
+          {!isClient && <div className="inv-row"><span className="k">الجواز</span><span dir="ltr">{shipment.traveler_passport || '—'}</span></div>}
+          <div className="inv-row"><span className="k">السلعة</span><span>{shipment.description || '—'}</span></div>
+          <div className="inv-row"><span className="k">القطع / الوزن</span><span>{shipment.pieces || '—'} قطعة • {shipment.weight_kg || '—'} كلغ</span></div>
+          <div className="inv-row"><span className="k">التسعير</span><span>{mode === 'per_piece' ? 'بالقطعة' : 'بالكلغ'} — {fmt(rate || 0)} {rateUnit}</span></div>
+        </div>
 
-        <div className="invoice-total-row">
+        <div className="inv-total">
           <span>المبلغ الإجمالي</span>
-          <span className="invoice-amount">{fmt(price)}</span>
+          <span className="inv-amount">{fmt(price)}</span>
         </div>
 
-        <div className="invoice-foot">شكرًا لتعاملكم مع ChinaDz • رقم السلعة: <b dir="ltr">{shipment.code}</b></div>
+        <div className="inv-foot">شكرًا لتعاملكم مع {office.name || 'ChinaDz'}</div>
       </div>
 
       <div className="modal-actions no-print">

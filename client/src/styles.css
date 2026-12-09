@@ -212,26 +212,31 @@ tr:hover td { background: #fafbfc; }
 .stage-photo { max-width: 180px; border-radius: 8px; margin-top: 0.45rem; display: block; border: 1px solid var(--border); }
 .stage-edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 0.45rem; }
 
-/* ===== الفواتير ===== */
-.invoice-sheet { background: #fff; color: #0f172a; padding: 1.1rem; border: 1px solid var(--border); border-radius: 10px; }
-.invoice-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.7rem; margin-bottom: 0.7rem; flex-wrap: wrap; }
-.invoice-brand { display: flex; align-items: center; gap: 0.5rem; }
-.invoice-brand .logo { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), #6ea8fe); color: #fff; display: grid; place-items: center; font-weight: 800; }
-.invoice-title { font-size: 1.15rem; font-weight: 800; color: var(--primary); }
-.invoice-meta { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.6rem; flex-wrap: wrap; }
-.invoice-table { width: 100%; border-collapse: collapse; }
-.invoice-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
-.invoice-table td.k { color: var(--muted); font-weight: 600; width: 42%; }
-.invoice-total-row { display: flex; justify-content: space-between; align-items: center; margin-top: 0.8rem; padding: 0.7rem 0.8rem; background: #eef4ff; border-radius: 10px; font-size: 1rem; font-weight: 700; }
-.invoice-amount { color: var(--primary); font-size: 1.3rem; font-weight: 800; }
-.invoice-foot { margin-top: 0.9rem; text-align: center; font-size: 0.78rem; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 0.5rem; }
+.topbar-logo { width: 34px; height: 34px; border-radius: 9px; object-fit: contain; background: #fff; border: 1px solid var(--border); flex: none; }
+
+/* ===== الفواتير (ربع A4) ===== */
+.invoice-sheet { background: #fff; color: #0f172a; width: 100%; max-width: 340px; margin: 0 auto; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.inv-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.65rem; background: linear-gradient(135deg, #0d6efd, #6ea8fe); color: #fff; }
+.inv-brand { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.inv-logo { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; background: #fff; flex: none; }
+.inv-logo-fallback { width: 32px; height: 32px; border-radius: 8px; background: #fff; color: var(--primary); display: grid; place-items: center; font-weight: 800; flex: none; }
+.inv-office-name { font-weight: 800; font-size: 0.88rem; line-height: 1.15; }
+.inv-office-sub { font-size: 0.58rem; opacity: 0.85; }
+.inv-type { font-weight: 800; font-size: 0.72rem; background: rgba(255,255,255,0.22); padding: 0.18rem 0.45rem; border-radius: 999px; white-space: nowrap; }
+.inv-meta { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 0.63rem; color: var(--muted); padding: 0.35rem 0.65rem; border-bottom: 1px dashed var(--border); }
+.inv-rows { padding: 0.2rem 0.65rem; }
+.inv-row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.24rem 0; border-bottom: 1px solid #f1f5f9; font-size: 0.72rem; }
+.inv-row .k { color: var(--muted); }
+.inv-total { display: flex; justify-content: space-between; align-items: center; margin: 0.35rem 0.65rem 0.5rem; padding: 0.4rem 0.55rem; background: #eef4ff; border-radius: 8px; font-weight: 700; font-size: 0.75rem; }
+.inv-amount { color: var(--primary); font-size: 0.98rem; font-weight: 800; }
+.inv-foot { text-align: center; font-size: 0.58rem; color: var(--muted); padding: 0 0.65rem 0.55rem; }
 
 @media print {
-  @page { margin: 12mm; }
+  @page { size: 105mm 148.5mm; margin: 3mm; }
   body { background: #fff !important; }
   body * { visibility: hidden; }
   .invoice-sheet, .invoice-sheet * { visibility: visible; }
-  .invoice-sheet { position: absolute; left: 0; top: 0; width: 100%; border: none; padding: 0; }
+  .invoice-sheet { position: absolute; left: 0; top: 0; width: 99mm; max-width: none; border: none; border-radius: 0; }
   .no-print, .modal-head, .topbar { display: none !important; }
   .overlay { position: static !important; background: none !important; padding: 0 !important; }
   .modal { position: static !important; box-shadow: none !important; max-width: 100% !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }

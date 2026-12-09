@@ -77,6 +77,7 @@ export default function Login() {
   const [commune, setCommune] = useState('')
   const [neighborhood, setNeighborhood] = useState('')
   const [officeName, setOfficeName] = useState('')
+  const [logo, setLogo] = useState(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,6 +92,13 @@ export default function Login() {
     e.preventDefault()
     const c = trackCode.trim().toUpperCase()
     if (c) nav('/track/' + encodeURIComponent(c))
+  }
+  const onLogo = (e) => {
+    const f = e.target.files[0]
+    if (!f) return
+    const r = new FileReader()
+    r.onload = () => setLogo(r.result)
+    r.readAsDataURL(f)
   }
 
   // التقاط عودة Google للتسجيل
@@ -129,7 +137,7 @@ export default function Login() {
     if (!/^(?:\+213|00213|0)?[5-7]\d{8}$/.test(dz)) { setErr('رقم الهاتف الجزائري غير صحيح (مثال: 0551234567)'); return }
     setBusy(true)
     try {
-      const payload = { google_token: googleReg, type: accType, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune, neighborhood, office_name: officeName, passport }
+      const payload = { google_token: googleReg, type: accType, name, phone_china: phoneChina, phone_algeria: phoneAlgeria, wilaya, commune, neighborhood, office_name: officeName, passport, logo }
       const r = await api.post('/auth/register-google', payload)
       if (r.data.token) {
         localStorage.setItem('chinadz_token', r.data.token)
@@ -265,7 +273,13 @@ export default function Login() {
             <Field label="الاسم واللقب"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
 
             {!isTraveler && (
-              <Field label="اسم المكتب"><input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} required /></Field>
+              <>
+                <Field label="اسم المكتب"><input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} required /></Field>
+                <Field label="شعار المكتب (صورة)">
+                  <input type="file" accept="image/*" className="input" onChange={onLogo} />
+                  {logo && <img src={logo} alt="الشعار" style={{ maxWidth: 90, borderRadius: 8, marginTop: 6 }} />}
+                </Field>
+              </>
             )}
 
             <div className="row">
