@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
 import { useAuth } from '../AuthContext'
-import { ErrorBox, Field, SuccessBox } from '../components/ui'
+import { ErrorBox, Field, SuccessBox, EyeIcon } from '../components/ui'
 import WilayaCommune from '../components/WilayaCommune'
 
 function CodeInput({ value, onChange }) {
@@ -64,6 +64,7 @@ export default function Login() {
   const [code, setCode] = useState(['', '', ''])
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [showPw, setShowPw] = useState(false)
   const [trackCode, setTrackCode] = useState('')
   const [googleReg, setGoogleReg] = useState('')
   const [googleEmail, setGoogleEmail] = useState('')
@@ -201,7 +202,10 @@ export default function Login() {
               <div className="small muted center">رمز الإدارة — الدخول مباشرة إلى لوحة التحكم</div>
             ) : (
               <Field label="كلمة السر">
-                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+                <div className="pass-wrap">
+                  <input className="input" type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+                  <button type="button" className="eye-btn" onClick={() => setShowPw((v) => !v)} title={showPw ? 'إخفاء' : 'إظهار'}><EyeIcon closed={!showPw} /></button>
+                </div>
               </Field>
             )}
             <button className="btn primary" style={{ width: '100%' }} disabled={busy}>{btnLabel}</button>

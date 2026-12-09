@@ -1,8 +1,11 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
+import { usePrices } from '../PriceContext'
+import { EyeIcon } from './ui'
 
 export default function Layout() {
   const { user, logout } = useAuth()
+  const { showPrices, togglePrices } = usePrices()
   const isAdmin = user?.role === 'admin'
   const isTraveler = user?.role === 'traveler'
   const canChina = ['china', 'all'].includes(user?.branch)
@@ -23,6 +26,9 @@ export default function Layout() {
           {canAlgeria && <NavLink to="/algeria">مكتب الجزائر</NavLink>}
         </nav>
         <div className="spacer" />
+        <button className="btn ghost sm" onClick={togglePrices} title={showPrices ? 'إخفاء الأسعار' : 'إظهار الأسعار'}>
+          <EyeIcon closed={!showPrices} />
+        </button>
         <div className="user-chip">
           <span className="avatar">{(user?.name || '؟').trim().slice(0, 1)}</span>
           <div style={{ lineHeight: 1.15 }}>

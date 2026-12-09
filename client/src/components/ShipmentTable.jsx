@@ -1,6 +1,8 @@
 import { Badge, fmt, statusColor } from './ui'
+import { usePrices } from '../PriceContext'
 
 export default function ShipmentTable({ rows, actions, onRowClick }) {
+  const { showPrices } = usePrices()
   return (
     <div className="table-wrap">
       <table>
@@ -32,9 +34,9 @@ export default function ShipmentTable({ rows, actions, onRowClick }) {
               <td>{s.description || '—'}</td>
               <td>{s.client_name || '—'}</td>
               <td>{s.weight_kg ? s.weight_kg + ' كلغ' : s.pieces ? s.pieces + ' قطعة' : '—'}</td>
-              <td className="money">{fmt(s.client_total_final)}</td>
+              <td className="money">{showPrices ? fmt(s.client_total_final) : '••••'}</td>
               <td>{s.traveler_name || '—'}</td>
-              <td className="money">{s.traveler_total ? fmt(s.traveler_total) : '—'}</td>
+              <td className="money">{s.traveler_total ? (showPrices ? fmt(s.traveler_total) : '••••') : '—'}</td>
               <td><Badge color={statusColor(s.status)}>{s.status_label}</Badge></td>
               <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>{actions ? actions(s) : null}</td>
             </tr>

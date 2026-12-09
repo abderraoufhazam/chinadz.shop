@@ -1,4 +1,5 @@
 import { Badge, Modal, fmt, fmtDate, statusColor } from './ui'
+import { usePrices } from '../PriceContext'
 
 function Row({ k, v, ltr, strong }) {
   return (
@@ -10,6 +11,8 @@ function Row({ k, v, ltr, strong }) {
 }
 
 export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoice }) {
+  const { showPrices } = usePrices()
+  const money = (n) => (showPrices ? fmt(n) : '••••')
   const fees = Array.isArray(s.extra_fees) ? s.extra_fees : []
   return (
     <Modal title={`تفاصيل السلعة — ${s.code}`} onClose={onClose} wide>
@@ -25,11 +28,11 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
           <Row k="الهاتف" v={s.client_phone} ltr />
           <Row k="كود الزبون" v={s.client_code} ltr />
           <Row k="نوع التسعير" v={s.client_mode === 'per_piece' ? 'بالقطعة' : 'بالكيلوغرام'} />
-          <Row k="سعر الوحدة" v={fmt(s.client_rate || 0)} />
-          {s.original_rate ? <Row k="سعر القطعة الأصلي (تعويض)" v={fmt(s.original_rate)} /> : null}
-          <Row k="الإجمالي" v={fmt(s.client_total || 0)} />
-          {fees.length > 0 && <Row k="رسوم إضافية" v={fees.map((f) => `${f.label}: ${fmt(f.amount)}`).join(' • ')} />}
-          <Row k="الإجمالي النهائي" v={fmt(s.client_total_final || 0)} strong />
+          <Row k="سعر الوحدة" v={money(s.client_rate || 0)} />
+          {s.original_rate ? <Row k="سعر القطعة الأصلي (تعويض)" v={money(s.original_rate)} /> : null}
+          <Row k="الإجمالي" v={money(s.client_total || 0)} />
+          {fees.length > 0 && <Row k="رسوم إضافية" v={showPrices ? fees.map((f) => `${f.label}: ${fmt(f.amount)}`).join(' • ') : '••••'} />}
+          <Row k="الإجمالي النهائي" v={money(s.client_total_final || 0)} strong />
         </div>
 
         <div className="detail-box">
@@ -40,8 +43,8 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
           <Row k="الجواز" v={s.traveler_passport} ltr />
           <Row k="الولاية / البلدية" v={[s.traveler_wilaya, s.traveler_commune].filter(Boolean).join(' • ')} />
           <Row k="نوع التسعير" v={s.traveler_mode === 'per_piece' ? 'بالقطعة' : 'بالكيلوغرام'} />
-          <Row k="سعر الوحدة" v={fmt(s.traveler_rate || 0)} />
-          <Row k="الأجرة" v={fmt(s.traveler_total || 0)} strong />
+          <Row k="سعر الوحدة" v={money(s.traveler_rate || 0)} />
+          <Row k="الأجرة" v={money(s.traveler_total || 0)} strong />
         </div>
       </div>
 
@@ -61,7 +64,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
             <Row k="دفع الزبون" v={s.paid_client ? '✓ نعم' : 'لا'} />
           </div>
         </div>
-        {s.damaged_pieces > 0 && <Row k="القطع المتلفة" v={`${s.damaged_pieces} (تعويض ${fmt(s.damage_total)})`} />}
+        {s.damaged_pieces > 0 && <Row k="القطع المتلفة" v={showPrices ? `${s.damaged_pieces} (تعويض ${fmt(s.damage_total)})` : '••••'} />}
       </div>
 
       {Array.isArray(s.photos) && s.photos.length > 0 && (

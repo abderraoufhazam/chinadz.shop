@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import api from '../api'
 import { useAuth } from '../AuthContext'
 import { Badge, Card, Empty, ErrorBox, SuccessBox, fmt } from '../components/ui'
+import { usePrices } from '../PriceContext'
 import StageTracker from '../components/StageTracker'
 
 export default function TravelerHome() {
   const { user } = useAuth()
+  const { showPrices } = usePrices()
   const [list, setList] = useState([])
   const [claimCode, setClaimCode] = useState('')
   const [err, setErr] = useState('')
@@ -62,7 +64,7 @@ export default function TravelerHome() {
                     <td><b>{s.code}</b></td>
                     <td>{s.description || '—'}</td>
                     <td>{s.weight_kg ? s.weight_kg + ' كلغ' : s.pieces ? s.pieces + ' قطعة' : '—'}</td>
-                    <td className="money">{fmt(s.traveler_total || 0)}</td>
+                    <td className="money">{showPrices ? fmt(s.traveler_total || 0) : '••••'}</td>
                     <td>{s.city_china || '—'} ← {s.city_algeria || '—'}</td>
                     <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>تحديث التتبع</button></td>
                   </tr>

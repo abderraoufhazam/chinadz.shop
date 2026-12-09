@@ -231,6 +231,10 @@ tr:hover td { background: #fafbfc; }
 .topbar-logo { width: 34px; height: 34px; border-radius: 9px; object-fit: contain; background: #fff; border: 1px solid var(--border); flex: none; }
 .logout-btn { border-color: #fecaca; color: var(--red); background: #fef2f2; font-weight: 700; }
 .logout-btn:hover { background: #fee2e2; border-color: #fca5a5; }
+.pass-wrap { position: relative; }
+.pass-wrap .input { padding-left: 2.4rem; }
+.eye-btn { position: absolute; left: 0.45rem; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); cursor: pointer; padding: 0.35rem; display: grid; place-items: center; border-radius: 8px; }
+.eye-btn:hover { color: var(--primary); background: #f1f5f9; }
 
 /* ===== تفاصيل السلعة ===== */
 .detail-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.8rem; }

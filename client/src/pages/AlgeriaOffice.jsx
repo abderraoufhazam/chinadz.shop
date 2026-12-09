@@ -5,8 +5,10 @@ import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
+import { usePrices } from '../PriceContext'
 
 export default function AlgeriaOffice() {
+  const { showPrices } = usePrices()
   const [list, setList] = useState([])
   const [travelers, setTravelers] = useState([])
   const [err, setErr] = useState('')
@@ -90,9 +92,9 @@ export default function AlgeriaOffice() {
         <Modal title={`تعويض — ${damageFor.code}`} onClose={() => setDamageFor(null)}>
           <ErrorBox>{err}</ErrorBox>
           <form onSubmit={submitDamage}>
-            <div className="small muted mb">سعر القطعة الواحدة: <b>{fmt(perPiecePrice(damageFor))}</b></div>
+            <div className="small muted mb">سعر القطعة الواحدة: <b>{showPrices ? fmt(perPiecePrice(damageFor)) : '••••'}</b></div>
             <Field label="كم قطعة اتلفت؟"><input className="input" type="number" value={damagedPieces} onChange={(e) => setDamagedPieces(e.target.value)} required /></Field>
-            {Number(damagedPieces) > 0 && <div className="small mb">المبلغ الإجمالي للتعويض: <b className="money">{fmt(Number(damagedPieces) * perPiecePrice(damageFor))}</b></div>}
+            {Number(damagedPieces) > 0 && <div className="small mb">المبلغ الإجمالي للتعويض: <b className="money">{showPrices ? fmt(Number(damagedPieces) * perPiecePrice(damageFor)) : '••••'}</b></div>}
             <div className="small muted mb">⚠ يدفع هذا المبلغ المسافر لأنه من قام بإتلافها.</div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setDamageFor(null)}>إلغاء</button>
