@@ -162,12 +162,6 @@ export default function ChinaOffice() {
           <h1>مكتب الصين</h1>
           <div className="page-sub">إدارة السلع والزبائن والمسافرين</div>
         </div>
-        <div className="tabs">
-          <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
-          <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
-          <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
-          <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
-        </div>
       </div>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
@@ -178,12 +172,28 @@ export default function ChinaOffice() {
         <div className="stat-box green"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
       </div>
 
+      <div className="toolbar">
+        <div className="toolbar-left">
+          {tab === 'goods' && <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>}
+          {tab === 'clients' && <button className="btn primary" onClick={() => { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }}>+ إضافة زبون</button>}
+          {tab === 'travelers' && <button className="btn primary" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}>+ إضافة مسافر</button>}
+        </div>
+        <div className="tabs">
+          <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
+          <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
+          <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
+          <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
+        </div>
+        <div className="toolbar-right">
+          {tab === 'goods' && <h2>سلع المكتب ({list.length})</h2>}
+          {tab === 'clients' && <h2>الزبائن ({clients.length})</h2>}
+          {tab === 'travelers' && <h2>المسافرون ({travelers.length})</h2>}
+          {tab === 'algeria' && <h2>المكتب الجزائري</h2>}
+        </div>
+      </div>
+
       {tab === 'goods' && (
         <>
-          <div className="between mb">
-            <h2>سلع المكتب ({list.length})</h2>
-            <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>
-          </div>
           <Card>
             {list.length === 0 ? <Empty text="لا سلع بعد" /> : <ShipmentTable rows={list} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
           </Card>
@@ -192,10 +202,6 @@ export default function ChinaOffice() {
 
       {tab === 'clients' && (
         <>
-          <div className="between mb">
-            <h2>الزبائن ({clients.length})</h2>
-            <button className="btn primary" onClick={() => setShowClient(true)}>+ إضافة زبون</button>
-          </div>
           <Card>
             {clients.length === 0 ? <Empty text="لا زبائن بعد" /> : (
               <div className="table-wrap"><table>
@@ -224,10 +230,6 @@ export default function ChinaOffice() {
 
       {tab === 'travelers' && (
         <>
-          <div className="between mb">
-            <h2>المسافرون ({travelers.length})</h2>
-            <button className="btn primary" onClick={() => setShowTraveler(true)}>+ إضافة مسافر</button>
-          </div>
           <Card>
             {travelers.length === 0 ? <Empty text="لا مسافرين بعد" /> : (
               <div className="table-wrap"><table>
@@ -258,7 +260,6 @@ export default function ChinaOffice() {
       {/* ===== المكتب الجزائري ===== */}
       {tab === 'algeria' && (
         <>
-          <div className="between mb"><h2>المكتب الجزائري</h2></div>
           <Card>
             <h3>إضافة مكتب جزائري</h3>
             <form onSubmit={submitAo} className="row" style={{ alignItems: 'flex-end' }}>
