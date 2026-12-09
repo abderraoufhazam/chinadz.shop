@@ -282,7 +282,7 @@ export default function ChinaOffice() {
             </div>
             <Field label="رقم بطاقة التعريف الوطني أو رخصة السياقة"><input className="input" dir="ltr" value={client.national_id} onChange={(e) => setClient({ ...client, national_id: e.target.value })} /></Field>
             <div className="row">
-              <WilayaCommune wilaya={client.wilaya} commune={client.commune} onWilaya={(v) => setClient({ ...client, wilaya: v })} onCommune={(v) => setClient({ ...client, commune: v })} />
+              <WilayaCommune wilaya={client.wilaya} commune={client.commune} onWilaya={(v) => setClient((c) => ({ ...c, wilaya: v, commune: '' }))} onCommune={(v) => setClient((c) => ({ ...c, commune: v }))} />
             </div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setShowClient(false)}>إلغاء</button>
@@ -308,7 +308,7 @@ export default function ChinaOffice() {
             </div>
             <Field label="كود المسافر (TRV-) — اختياري للربط بحسابه"><input className="input" dir="ltr" value={traveler.traveler_code} onChange={(e) => setTraveler({ ...traveler, traveler_code: e.target.value.toUpperCase() })} /></Field>
             <div className="row">
-              <WilayaCommune wilaya={traveler.wilaya} commune={traveler.commune} onWilaya={(v) => setTraveler({ ...traveler, wilaya: v })} onCommune={(v) => setTraveler({ ...traveler, commune: v })} />
+              <WilayaCommune wilaya={traveler.wilaya} commune={traveler.commune} onWilaya={(v) => setTraveler((c) => ({ ...c, wilaya: v, commune: '' }))} onCommune={(v) => setTraveler((c) => ({ ...c, commune: v }))} />
               <Field label="الحي"><input className="input" value={traveler.neighborhood} onChange={(e) => setTraveler({ ...traveler, neighborhood: e.target.value })} /></Field>
             </div>
             <div className="modal-actions">
