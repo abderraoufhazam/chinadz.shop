@@ -98,6 +98,27 @@ export function Spinner() {
   return <div className="loading-screen">جاري التحميل…</div>
 }
 
+export function Menu({ label = '⋮', items }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="menu-wrap">
+      <button className="btn sm" onClick={(e) => { e.stopPropagation(); setOpen(!open) }} title="المزيد">{label}</button>
+      {open && (
+        <>
+          <div className="menu-backdrop" onClick={(e) => { e.stopPropagation(); setOpen(false) }} />
+          <div className="menu-pop" onClick={(e) => e.stopPropagation()}>
+            {items.map((it, i) => (
+              <button key={i} className={it.danger ? 'danger' : ''} onClick={() => { setOpen(false); it.onClick && it.onClick() }}>
+                <span>{it.icon || ''}</span> {it.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function RatingStars({ value = 0, onRate }) {
   const [hover, setHover] = useState(0)
   return (

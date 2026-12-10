@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
 import { useAuth } from '../AuthContext'
-import { Badge, Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
+import { Badge, Card, Empty, ErrorBox, Field, Menu, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
 import ShipmentTracking from '../components/ShipmentTracking'
@@ -18,7 +18,7 @@ const EMPTY_DELIVER = { traveler_id: '', traveler_mode: 'per_kg', traveler_rate:
 
 export default function ChinaOffice() {
   const { user } = useAuth()
-  const [tab, setTab] = useState('goods')
+  const [tab, setTab] = useState('dash')
   const [list, setList] = useState([])
   const [clients, setClients] = useState([])
   const [travelers, setTravelers] = useState([])
@@ -192,69 +192,88 @@ export default function ChinaOffice() {
     downloadFile(`نسخة-احتياطية-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json;charset=utf-8')
   }
 
+  const addLabel = tab === 'goods' ? 'سلعة' : tab === 'clients' ? 'زبون' : tab === 'travelers' ? 'مسافر' : ''
+  const addCurrent = () => {
+    if (tab === 'goods') setShowGoods(true)
+    else if (tab === 'clients') { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }
+    else if (tab === 'travelers') { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }
+  }
+
   const actions = (s) => (
     <>
-      <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
-      <button className="btn sm" onClick={() => setGoodsEdit({ id: s.id, code: s.code, description: s.description || '', pieces: s.pieces || '', weight_per_piece: s.weight_per_piece || '', client_mode: s.client_mode || 'per_piece', client_rate: s.client_rate || '', original_rate: s.original_rate || '' })}>تعديل</button>
-      {(Number(s.pieces) || 0) > 0 && <button className="btn sm green" onClick={() => setAllocFor(s)}>توزيع 👥</button>}
-      {s.status === 'received_china' && (
-        <>
-          <button className="btn sm primary" onClick={() => setDeliverFor(s)}>توصيل السلعة</button>
-          <button className="btn sm danger" onClick={() => removeShipment(s.id)}>حذف</button>
-        </>
-      )}
-      {s.status === 'assigned' && !(s.allocations || []).length && <button className="btn sm green" onClick={() => setStatus(s.id, 'in_transit')}>في الطريق ✈</button>}
+      <button className="btn sm" onClick={() => setTrackFor(s)}>🛰 تتبع</button>
+      <Menu items={[
+        { icon: '👁', label: 'التفاصيل', onClick: () => setDetailsFor(s) },
+        { icon: '✏️', label: 'تعديل', onClick: () => setGoodsEdit({ id: s.id, code: s.code, description: s.description || '', pieces: s.pieces || '', weight_per_piece: s.weight_per_piece || '', client_mode: s.client_mode || 'per_piece', client_rate: s.client_rate || '', original_rate: s.original_rate || '' }) },
+        ...((Number(s.pieces) || 0) > 0 ? [{ icon: '👥', label: 'توزيع على المسافرين', onClick: () => setAllocFor(s) }] : []),
+        ...((s.client_total_final > 0 || s.client_total > 0) ? [{ icon: '🧾', label: 'فاتورة الزبون', onClick: () => setInvoiceFor({ s, type: 'client' }) }] : []),
+        ...(s.traveler_total > 0 ? [{ icon: '🧾', label: 'فاتورة المسافر', onClick: () => setInvoiceFor({ s, type: 'traveler' }) }] : []),
+        ...(s.status === 'received_china' ? [{ icon: '✈️', label: 'توصيل السلعة', onClick: () => setDeliverFor(s) }] : []),
+        ...(s.status === 'received_china' ? [{ icon: '🗑', label: 'حذف', danger: true, onClick: () => removeShipment(s.id) }] : [])
+      ]} />
+      {s.status === 'assigned' && !(s.allocations || []).length && <button className="btn sm green" onClick={() => setStatus(s.id, 'in_transit')}>✈ في الطريق</button>}
     </>
   )
 
   return (
     <>
-      <div className="page-header">
-        <div>
-          <h1>مكتب الصين</h1>
-          <div className="page-sub">إدارة السلع والزبائن والمسافرين</div>
-        </div>
-      </div>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
+      <div className="office-layout">
+        <aside className="sidebar">
+          <div className="side-title"><span>🏢</span> مكتب الصين</div>
+          <button className={`side-item ${tab === 'dash' ? 'active' : ''}`} onClick={() => setTab('dash')}><span className="ico">📊</span> اللوحة</button>
+          <button className={`side-item ${tab === 'goods' ? 'active' : ''}`} onClick={() => setTab('goods')}><span className="ico">📦</span> السلع <span className="cnt">{list.length}</span></button>
+          <button className={`side-item ${tab === 'clients' ? 'active' : ''}`} onClick={() => setTab('clients')}><span className="ico">👥</span> الزبائن <span className="cnt">{clients.length}</span></button>
+          <button className={`side-item ${tab === 'travelers' ? 'active' : ''}`} onClick={() => setTab('travelers')}><span className="ico">🧳</span> المسافرون <span className="cnt">{travelers.length}</span></button>
+          <button className={`side-item ${tab === 'algeria' ? 'active' : ''}`} onClick={() => setTab('algeria')}><span className="ico">🏢</span> المكتب الجزائري <span className="cnt">{algeriaOffices.length}</span></button>
+          {['goods', 'clients', 'travelers'].includes(tab) && <button className="btn primary side-add" onClick={addCurrent}>＋ إضافة {addLabel}</button>}
+        </aside>
 
-      <div className="stats-row">
-        <div className="stat-box blue"><div className="stat-ico">📦</div><div><span className="stat-num">{list.length}</span><span className="stat-lbl">السلع</span></div></div>
-        <div className="stat-box amber"><div className="stat-ico">👥</div><div><span className="stat-num">{clients.length}</span><span className="stat-lbl">الزبائن</span></div></div>
-        <div className="stat-box green"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
-      </div>
+        <main className="content">
+          {tab === 'dash' && (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1>لوحة المكتب</h1>
+                  <div className="page-sub">نظرة عامة على نشاط المكتب الصيني</div>
+                </div>
+              </div>
+              <div className="stats-row">
+                <div className="stat-box blue"><div className="stat-ico">📦</div><div><span className="stat-num">{list.length}</span><span className="stat-lbl">السلع</span></div></div>
+                <div className="stat-box amber"><div className="stat-ico">👥</div><div><span className="stat-num">{clients.length}</span><span className="stat-lbl">الزبائن</span></div></div>
+                <div className="stat-box green"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
+              </div>
+              <div className="summary-grid">
+                <div className="summary-box"><b>{goodsCounts.office}</b><span>في المكتب</span></div>
+                <div className="summary-box amber"><b>{goodsCounts.transit}</b><span>قيد التوصيل</span></div>
+                <div className="summary-box green"><b>{goodsCounts.done}</b><span>تم التوصيل</span></div>
+              </div>
+              <h2 className="section-title">⚡ إجراءات سريعة</h2>
+              <div className="dash-actions">
+                <button className="dash-action" onClick={() => setShowGoods(true)}><span className="ico">📦</span>إضافة سلعة</button>
+                <button className="dash-action" onClick={() => { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }}><span className="ico">👥</span>إضافة زبون</button>
+                <button className="dash-action" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}><span className="ico">🧳</span>إضافة مسافر</button>
+                <button className="dash-action" onClick={downloadSummary}><span className="ico">⬇</span>تحميل الملخص</button>
+              </div>
+              <h2 className="section-title">🕒 أحدث السلع</h2>
+              <Card>
+                {list.length === 0 ? <Empty text="لا سلع بعد — ابدأ بإضافة أول سلعة" /> : <ShipmentTable rows={list.slice(0, 6)} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+              </Card>
+            </>
+          )}
 
-      <div className="sticky-head">
-        <div className="toolbar">
-          <div className="toolbar-left">
-            {tab === 'goods' && <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>}
-            {tab === 'clients' && <button className="btn primary" onClick={() => { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }}>+ إضافة زبون</button>}
-            {tab === 'travelers' && <button className="btn primary" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}>+ إضافة مسافر</button>}
-          </div>
-          <div className="tabs">
-            <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>📦 السلع</button>
-            <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>👥 الزبائن</button>
-            <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>🧳 المسافرون</button>
-            <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>🏢 المكتب الجزائري</button>
-          </div>
-          <div className="toolbar-right">
-            {tab === 'goods' && <h2>سلع المكتب ({filteredGoods.length})</h2>}
-            {tab === 'clients' && <h2>الزبائن ({filteredClients.length})</h2>}
-            {tab === 'travelers' && <h2>المسافرون ({filteredTravelers.length})</h2>}
-            {tab === 'algeria' && <h2>المكتب الجزائري</h2>}
-          </div>
-        </div>
-
-        <div className="search-row">
-          <input
-            className="input search-input"
-            placeholder="🔍 بحث بالاسم، الهاتف، الكود، أو اسم السلعة…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>
-        </div>
-      </div>
+          {['goods', 'clients', 'travelers'].includes(tab) && (
+            <div className="search-row">
+              <input
+                className="input search-input"
+                placeholder="🔍 بحث بالاسم، الهاتف، الكود، أو اسم السلعة…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {tab === 'goods' && <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>}
+            </div>
+          )}
 
       {tab === 'goods' && (
         <>
@@ -361,6 +380,8 @@ export default function ChinaOffice() {
           </Card>
         </>
       )}
+        </main>
+      </div>
 
       {/* ===== تعديل المكتب الجزائري ===== */}
       {aoEdit && (
