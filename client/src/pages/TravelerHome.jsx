@@ -57,18 +57,27 @@ export default function TravelerHome() {
         {list.length === 0 ? <Empty text="لا شحنات بعد — اربط شحنة بالكود أعلاه" /> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>الكود</th><th>الوصف</th><th>الكمية</th><th>أجرتي</th><th>المسار</th><th></th></tr></thead>
+              <thead><tr><th>السلعة / كود الحصة</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th>الحالة</th><th></th></tr></thead>
               <tbody>
-                {list.map((s) => (
-                  <tr key={s.id}>
-                    <td><b>{s.code}</b></td>
-                    <td>{s.description || '—'}</td>
-                    <td>{s.weight_kg ? s.weight_kg + ' كلغ' : s.pieces ? s.pieces + ' قطعة' : '—'}</td>
-                    <td className="money">{showPrices ? fmt((s.allocations || []).reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0) : '••••'}</td>
-                    <td>{s.city_china || '—'} ← {s.city_algeria || '—'}</td>
-                    <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>تحديث التتبع</button></td>
-                  </tr>
-                ))}
+                {list.map((s) => {
+                  const mine = s.allocations || []
+                  const myPieces = mine.reduce((x, a) => x + (Number(a.pieces) || 0), 0)
+                  const fee = mine.reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0
+                  const statusText = mine.length ? mine[0].status_label : s.status_label
+                  return (
+                    <tr key={s.id}>
+                      <td>
+                        <b>{s.code}</b>
+                        {mine.map((a) => <div key={a.id} className="code-chip" dir="ltr" style={{ marginTop: 3 }}>{a.code}</div>)}
+                      </td>
+                      <td>{s.description || '—'}</td>
+                      <td>{myPieces || s.pieces || '—'}</td>
+                      <td className="money">{showPrices ? fmt(fee) : '••••'}</td>
+                      <td>{statusText}</td>
+                      <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>تحديث التتبع</button></td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

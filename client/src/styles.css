@@ -205,6 +205,12 @@ tr:hover td { background: #f5f9ff; }
 
 .search-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
 .search-input { flex: 1; min-width: 220px; }
+.filter-pills { display: flex; gap: 0.4rem; margin-bottom: 0.8rem; flex-wrap: wrap; }
+.filter-pills button { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 0.4rem 0.9rem; font-weight: 700; cursor: pointer; font-size: 0.85rem; color: var(--muted); font-family: inherit; transition: all .12s; }
+.filter-pills button:hover { border-color: #cbd5e1; color: var(--text); }
+.filter-pills button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.pill-count { display: inline-block; background: #eef2f7; color: var(--muted); border-radius: 999px; padding: 0 0.4rem; font-size: 0.75rem; margin-inline-start: 4px; }
+.filter-pills button.active .pill-count { background: rgba(255, 255, 255, 0.25); color: #fff; }
 
 /* Business summary modal */
 .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin-bottom: 0.7rem; }

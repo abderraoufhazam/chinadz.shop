@@ -163,6 +163,7 @@ const SCHEMA = [
   )`,
   `CREATE TABLE IF NOT EXISTS allocations (
     id TEXT PRIMARY KEY,
+    code TEXT,
     shipment_id TEXT NOT NULL,
     office_id TEXT NOT NULL,
     traveler_id TEXT,
@@ -201,7 +202,8 @@ const MIGRATIONS = [
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS original_rate DOUBLE PRECISION',
-  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT'
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT',
+  'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS code TEXT'
 ]
 
 let schemaReady = false

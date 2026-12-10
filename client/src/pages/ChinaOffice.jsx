@@ -35,6 +35,7 @@ export default function ChinaOffice() {
   const [aoEditForm, setAoEditForm] = useState({ name: '', password: '' })
   const [goodsEdit, setGoodsEdit] = useState(null)
   const [allocFor, setAllocFor] = useState(null)
+  const [goodsFilter, setGoodsFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -154,6 +155,11 @@ export default function ChinaOffice() {
   const filteredClients = clients.filter((c) => match([c.name, c.phone, c.code, c.national_id]))
   const filteredTravelers = travelers.filter((t) => match([t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune]))
 
+  const groupOf = (s) => (s.status === 'delivered' ? 'done' : ['assigned', 'in_transit', 'arrived'].includes(s.status) ? 'transit' : 'office')
+  const goodsCounts = { all: filteredGoods.length, office: 0, transit: 0, done: 0 }
+  for (const s of filteredGoods) goodsCounts[groupOf(s)]++
+  const goodsShown = goodsFilter === 'all' ? filteredGoods : filteredGoods.filter((s) => groupOf(s) === goodsFilter)
+
   const officeName = user?.office?.name || 'ChinaDz'
   const downloadSummary = () => {
     const html = buildSummaryHtml({ officeName, shipments: list, clients, travelers, algeriaOffices })
@@ -230,8 +236,15 @@ export default function ChinaOffice() {
 
       {tab === 'goods' && (
         <>
+          <div className="filter-pills">
+            {[['all', 'الكل'], ['office', 'في المكتب'], ['transit', 'قيد التوصيل'], ['done', 'تم التوصيل']].map(([k, l]) => (
+              <button key={k} className={goodsFilter === k ? 'active' : ''} onClick={() => setGoodsFilter(k)}>
+                {l} <span className="pill-count">{goodsCounts[k]}</span>
+              </button>
+            ))}
+          </div>
           <Card>
-            {filteredGoods.length === 0 ? <Empty text={q ? 'لا نتائج مطابقة' : 'لا سلع بعد'} /> : <ShipmentTable rows={filteredGoods} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+            {goodsShown.length === 0 ? <Empty text="لا سلع في هذه الفئة" /> : <ShipmentTable rows={goodsShown} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
           </Card>
         </>
       )}
