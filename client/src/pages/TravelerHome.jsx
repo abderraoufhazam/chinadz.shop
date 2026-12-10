@@ -23,10 +23,6 @@ export default function TravelerHome() {
     catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
-  const setAllocStatus = (sid, aid, status) => {
-    api.post(`/shipments/${sid}/allocations/${aid}/status`, { status }).then(load).catch(() => {})
-  }
-
   return (
     <>
       <h1>حساب المسافر</h1>
@@ -62,7 +58,7 @@ export default function TravelerHome() {
         {list.length === 0 ? <Empty text="لا حصص بعد — اربط بكودك أعلاه" /> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th>حالة الحصة</th><th></th></tr></thead>
+              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th></th></tr></thead>
               <tbody>
                 {list.map((s) => {
                   const mine = s.allocations || []
@@ -75,16 +71,6 @@ export default function TravelerHome() {
                       <td>{s.description || '—'}</td>
                       <td>{mine.reduce((x, a) => x + (Number(a.pieces) || 0), 0) || s.pieces || '—'}</td>
                       <td className="money">{showPrices ? fmt(mine.reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0) : '••••'}</td>
-                      <td>
-                        {mine.length ? mine.map((a) => (
-                          <select key={a.id} className="input alloc-status" value={a.status} onChange={(e) => setAllocStatus(s.id, a.id, e.target.value)}>
-                            <option value="assigned">مُسندة</option>
-                            <option value="in_transit">في الطريق</option>
-                            <option value="arrived">وصلت</option>
-                            <option value="delivered">مسلّمة</option>
-                          </select>
-                        )) : s.status_label}
-                      </td>
                       <td><button className="btn sm primary" onClick={() => setTrackFor({ shipment: s, allocation: mine[0] })}>تتبع</button></td>
                     </tr>
                   )
