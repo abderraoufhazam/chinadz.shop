@@ -10,6 +10,7 @@ export default function TravelerHome() {
   const { showPrices } = usePrices()
   const [list, setList] = useState([])
   const [claimCode, setClaimCode] = useState('')
+  const [allocCode, setAllocCode] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [trackFor, setTrackFor] = useState(null)
@@ -21,6 +22,16 @@ export default function TravelerHome() {
     e.preventDefault(); setErr(''); setOk('')
     try { await api.post('/shipments/claim', { traveler_code: claimCode }); setOk('تم ربط الشحنة بحسابك'); setClaimCode(''); load() }
     catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const claimAlloc = async (e) => {
+    e.preventDefault(); setErr(''); setOk('')
+    try { await api.post('/shipments/claim-allocation', { code: allocCode }); setOk('تم ربط الحصة بحسابك'); setAllocCode(''); load() }
+    catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  const setAllocStatus = (sid, aid, status) => {
+    api.post(`/shipments/${sid}/allocations/${aid}/status`, { status }).then(load).catch(() => {})
   }
 
   return (
@@ -41,29 +52,37 @@ export default function TravelerHome() {
         <div className="small muted mt">كود المسافر الخاص بك: <b dir="ltr">{user?.member_code}</b> — احتفظ به.</div>
       </Card>
 
-      <Card style={{ marginTop: '0.8rem' }}>
-        <h2>ربط شحنة بكود المسافر</h2>
-        <p className="muted small">أدخل الكود الذي أعطاك إياه مكتب الصين (يبدأ بـ TR-).</p>
-        <form onSubmit={claim} className="flex">
-          <input className="input" dir="ltr" placeholder="TR-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value)} required />
-          <button className="btn primary">ربط</button>
-        </form>
-      </Card>
+      <div className="grid grid-2" style={{ marginTop: '0.8rem' }}>
+        <Card>
+          <h2>ربط حصة بكودها</h2>
+          <p className="muted small">أدخل كود الحصة الذي أعطاك إياه المكتب (يبدأ بـ TR-).</p>
+          <form onSubmit={claimAlloc} className="flex">
+            <input className="input" dir="ltr" placeholder="TR-XXXXXXXX" value={allocCode} onChange={(e) => setAllocCode(e.target.value.toUpperCase())} required />
+            <button className="btn primary">ربط الحصة</button>
+          </form>
+        </Card>
+        <Card>
+          <h2>ربط شحنة بكود المسافر</h2>
+          <p className="muted small">أدخل كودك الذي يبدأ بـ TRV-.</p>
+          <form onSubmit={claim} className="flex">
+            <input className="input" dir="ltr" placeholder="TRV-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value.toUpperCase())} required />
+            <button className="btn primary">ربط</button>
+          </form>
+        </Card>
+      </div>
+
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
 
       <Card style={{ marginTop: '0.8rem' }}>
-        <h2>السلع التي سأوصّلها ({list.length})</h2>
-        {list.length === 0 ? <Empty text="لا شحنات بعد — اربط شحنة بالكود أعلاه" /> : (
+        <h2>حصصي ({list.length})</h2>
+        {list.length === 0 ? <Empty text="لا حصص بعد — اربط حصة بكودها أعلاه" /> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>السلعة / كود الحصة</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th>الحالة</th><th></th></tr></thead>
+              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th>حالة التتبع</th><th></th></tr></thead>
               <tbody>
                 {list.map((s) => {
                   const mine = s.allocations || []
-                  const myPieces = mine.reduce((x, a) => x + (Number(a.pieces) || 0), 0)
-                  const fee = mine.reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0
-                  const statusText = mine.length ? mine[0].status_label : s.status_label
                   return (
                     <tr key={s.id}>
                       <td>
@@ -71,10 +90,19 @@ export default function TravelerHome() {
                         {mine.map((a) => <div key={a.id} className="code-chip" dir="ltr" style={{ marginTop: 3 }}>{a.code}</div>)}
                       </td>
                       <td>{s.description || '—'}</td>
-                      <td>{myPieces || s.pieces || '—'}</td>
-                      <td className="money">{showPrices ? fmt(fee) : '••••'}</td>
-                      <td>{statusText}</td>
-                      <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>تحديث التتبع</button></td>
+                      <td>{mine.reduce((x, a) => x + (Number(a.pieces) || 0), 0) || s.pieces || '—'}</td>
+                      <td className="money">{showPrices ? fmt(mine.reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0) : '••••'}</td>
+                      <td>
+                        {mine.length ? mine.map((a) => (
+                          <select key={a.id} className="input alloc-status" value={a.status} onChange={(e) => setAllocStatus(s.id, a.id, e.target.value)}>
+                            <option value="assigned">مُسندة</option>
+                            <option value="in_transit">في الطريق</option>
+                            <option value="arrived">وصلت</option>
+                            <option value="delivered">مسلّمة</option>
+                          </select>
+                        )) : s.status_label}
+                      </td>
+                      <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>التتبع</button></td>
                     </tr>
                   )
                 })}

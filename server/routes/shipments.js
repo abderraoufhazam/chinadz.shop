@@ -404,7 +404,7 @@ router.post('/:id/allocations', async (req, res) => {
   const wkg = round2(p * wpp)
   const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
   const id = uid()
-  const code = makeCode('AL')
+  const code = makeCode('TR')
   await db.prepare('INSERT INTO allocations (id, code, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, code, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned')
   await deriveShipmentStatus(s.id)
@@ -456,6 +456,17 @@ router.post('/:id/allocations/:aid/status', async (req, res) => {
   await db.prepare('UPDATE allocations SET status=?, updated_at=now() WHERE id=?').run(status, a.id)
   await deriveShipmentStatus(s.id)
   res.json({ ok: true })
+})
+
+router.post('/claim-allocation', async (req, res) => {
+  if (req.user.role !== 'traveler') return res.status(403).json({ error: 'خاص بالمسافرين فقط' })
+  const code = String(req.body.code || '').toUpperCase().trim()
+  if (!code) return res.status(400).json({ error: 'أدخل كود الحصة' })
+  const a = await db.prepare('SELECT * FROM allocations WHERE code=?').get(code)
+  if (!a) return res.status(404).json({ error: 'لا توجد حصة بهذا الكود' })
+  if (a.traveler_user_id && a.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الحصة مرتبطة بمسافر آخر' })
+  await db.prepare('UPDATE allocations SET traveler_user_id=?, updated_at=now() WHERE id=?').run(req.user.id, a.id)
+  res.json({ ok: true, allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
 })
 
 router.get('/summary', async (req, res) => {
