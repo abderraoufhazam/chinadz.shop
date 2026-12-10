@@ -287,7 +287,11 @@ router.post('/:id/status', async (req, res) => {
 router.post('/:id/stage', async (req, res) => {
   const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
   if (!s) return res.status(404).json({ error: 'الشحنة غير موجودة' })
-  const isAssigned = req.user.role === 'traveler' && s.traveler_user_id === req.user.id
+  let isAssigned = req.user.role === 'traveler' && s.traveler_user_id === req.user.id
+  if (!isAssigned && req.user.role === 'traveler') {
+    const alloc = await db.prepare('SELECT * FROM allocations WHERE shipment_id=? AND traveler_user_id=?').get(s.id, req.user.id)
+    if (alloc) isAssigned = true
+  }
   if (!isAssigned) return res.status(403).json({ error: 'فقط المسافر المكلّف يمكنه تحديث مسار السلعة' })
   const { stage, status, photo, airport_difficulty } = req.body
   if (!STAGE_ORDER.includes(stage)) return res.status(400).json({ error: 'مرحلة غير صحيحة' })
