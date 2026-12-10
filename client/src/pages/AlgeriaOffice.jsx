@@ -23,7 +23,7 @@ export default function AlgeriaOffice() {
     api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
     api.get('/directory/travelers').then((r) => setTravelers(r.data.travelers)).catch(() => {})
   }
-  useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv) }, [])
+  useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [])
 
   const confirmArrival = (id) => { setErr(''); api.post(`/shipments/${id}/confirm-arrival`).then(() => { setOk('تم تأكيد التسليم'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }
   const payTraveler = (id) => { setErr(''); api.post(`/shipments/${id}/pay-traveler`).then(() => { setOk('تم دفع أجرة المسافر'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }

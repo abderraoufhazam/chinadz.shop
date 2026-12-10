@@ -15,7 +15,7 @@ export default function TravelerHome() {
   const [trackFor, setTrackFor] = useState(null)
 
   const load = () => api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
-  useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv) }, [])
+  useEffect(() => { load(); const iv = setInterval(load, 10000); return () => clearInterval(iv) }, [])
 
   const claim = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
