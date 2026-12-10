@@ -368,11 +368,22 @@ async function allocatedPieces(shipmentId) {
   return Number(r?.s) || 0
 }
 
-async function refreshShipmentStatus(s) {
+async function deriveShipmentStatus(shipmentId) {
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(shipmentId)
+  if (!s) return
+  if (['seized', 'damaged', 'lost'].includes(s.status)) return
+  const allocs = await db.prepare('SELECT * FROM allocations WHERE shipment_id=?').all(shipmentId)
+  if (!allocs.length) return
   const total = Number(s.pieces) || 0
-  const done = await allocatedPieces(s.id)
-  if (total > 0 && done >= total && s.status === 'received_china') {
-    await db.prepare("UPDATE shipments SET status='assigned', updated_at=now() WHERE id=?").run(s.id)
+  const allocated = allocs.reduce((x, a) => x + (Number(a.pieces) || 0), 0)
+  const fully = total > 0 && allocated >= total
+  let status
+  if (allocs.every((a) => a.status === 'delivered') && fully) status = 'delivered'
+  else if (allocs.some((a) => ['in_transit', 'arrived'].includes(a.status))) status = 'in_transit'
+  else if (fully) status = 'assigned'
+  else status = 'received_china'
+  if (status !== s.status) {
+    await db.prepare('UPDATE shipments SET status=?, updated_at=now() WHERE id=?').run(status, shipmentId)
   }
 }
 
@@ -395,7 +406,7 @@ router.post('/:id/allocations', async (req, res) => {
   const id = uid()
   await db.prepare('INSERT INTO allocations (id, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned')
-  await refreshShipmentStatus(s)
+  await deriveShipmentStatus(s.id)
   await audit(req.user, 'allocation.create', 'shipment', s.id)
   res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(id) })
 })
@@ -419,6 +430,7 @@ router.put('/:id/allocations/:aid', async (req, res) => {
   const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
   await db.prepare('UPDATE allocations SET pieces=?, weight_per_piece=?, weight_kg=?, mode=?, rate=?, total=?, updated_at=now() WHERE id=?')
     .run(p, wpp, wkg, mode, rate, amount, a.id)
+  await deriveShipmentStatus(s.id)
   res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
 })
 
@@ -427,6 +439,7 @@ router.delete('/:id/allocations/:aid', async (req, res) => {
   const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
   await db.prepare('DELETE FROM allocations WHERE id=? AND shipment_id=?').run(req.params.aid, s.id)
+  await deriveShipmentStatus(s.id)
   res.json({ ok: true })
 })
 
@@ -440,10 +453,7 @@ router.post('/:id/allocations/:aid/status', async (req, res) => {
   const status = req.body.status
   if (!['assigned', 'in_transit', 'arrived', 'delivered'].includes(status)) return res.status(400).json({ error: 'حالة غير صحيحة' })
   await db.prepare('UPDATE allocations SET status=?, updated_at=now() WHERE id=?').run(status, a.id)
-  const allocs = await db.prepare('SELECT * FROM allocations WHERE shipment_id=?').all(s.id)
-  if (allocs.length && allocs.every((x) => x.status === 'delivered')) {
-    await db.prepare("UPDATE shipments SET status='delivered', updated_at=now() WHERE id=?").run(s.id)
-  }
+  await deriveShipmentStatus(s.id)
   res.json({ ok: true })
 })
 

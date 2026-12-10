@@ -175,7 +175,7 @@ export default function ChinaOffice() {
           <button className="btn sm danger" onClick={() => removeShipment(s.id)}>حذف</button>
         </>
       )}
-      {s.status === 'assigned' && <button className="btn sm green" onClick={() => setStatus(s.id, 'in_transit')}>في الطريق ✈</button>}
+      {s.status === 'assigned' && !(s.allocations || []).length && <button className="btn sm green" onClick={() => setStatus(s.id, 'in_transit')}>في الطريق ✈</button>}
     </>
   )
 
