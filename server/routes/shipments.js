@@ -204,7 +204,16 @@ router.put('/:id', async (req, res) => {
 
 router.post('/claim', async (req, res) => {
   if (req.user.role !== 'traveler') return res.status(403).json({ error: 'خاص بالمسافرين' })
-  const code = String(req.body.traveler_code || '').toUpperCase()
+  const code = String(req.body.traveler_code || '').toUpperCase().trim()
+  if (!code) return res.status(400).json({ error: 'أدخل الكود' })
+  if (code.startsWith('TR-')) {
+    const a = await db.prepare('SELECT * FROM allocations WHERE code=?').get(code)
+    if (!a) return res.status(404).json({ error: 'لا توجد حصة بهذا الكود' })
+    if (a.traveler_user_id && a.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الحصة مرتبطة بمسافر آخر' })
+    await db.prepare('UPDATE allocations SET traveler_user_id=?, updated_at=now() WHERE id=?').run(req.user.id, a.id)
+    await audit(req.user, 'allocation.claim', 'allocation', a.id)
+    return res.json({ ok: true, allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
+  }
   const s = await db.prepare('SELECT * FROM shipments WHERE traveler_code=?').get(code)
   if (!s) return res.status(404).json({ error: 'كود المسافر غير صحيح' })
   if (s.traveler_user_id && s.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الشحنة مرتبطة بمسافر آخر' })
