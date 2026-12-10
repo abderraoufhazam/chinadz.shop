@@ -232,10 +232,10 @@ export default function ChinaOffice() {
             {tab === 'travelers' && <button className="btn primary" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}>+ إضافة مسافر</button>}
           </div>
           <div className="tabs">
-            <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
-            <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
-            <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
-            <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
+            <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>📦 السلع</button>
+            <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>👥 الزبائن</button>
+            <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>🧳 المسافرون</button>
+            <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>🏢 المكتب الجزائري</button>
           </div>
           <div className="toolbar-right">
             {tab === 'goods' && <h2>سلع المكتب ({filteredGoods.length})</h2>}
