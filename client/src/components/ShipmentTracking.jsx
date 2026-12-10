@@ -1,4 +1,6 @@
-import { Modal } from './ui'
+import { useEffect, useState } from 'react'
+import api from '../api'
+import { Modal, fmt } from './ui'
 
 function fmtTime(iso) {
   if (!iso) return ''
@@ -9,10 +11,23 @@ function fmtTime(iso) {
 }
 
 export default function ShipmentTracking({ shipment, onClose }) {
-  const allocs = shipment.allocations || []
+  const [ship, setShip] = useState(shipment)
+
+  useEffect(() => {
+    let stop = false
+    const load = () => api.get(`/shipments/${shipment.id}`).then((r) => { if (!stop && r.data.shipment) setShip(r.data.shipment) }).catch(() => {})
+    load()
+    const iv = setInterval(load, 8000)
+    return () => { stop = true; clearInterval(iv) }
+  }, [shipment.id])
+
+  const allocs = ship.allocations || []
   return (
-    <Modal title={`تتبع الحصص — ${shipment.code}`} onClose={onClose} wide>
-      <div className="small muted mb">عدد المسافرين/الحصص: <b>{allocs.length}</b></div>
+    <Modal title={`تتبع الحصص — ${ship.code}`} onClose={onClose} wide>
+      <div className="between mb">
+        <div className="small muted">عدد المسافرين/الحصص: <b>{allocs.length}</b></div>
+        <div className="small muted">🔄 يتحدّث تلقائيًا</div>
+      </div>
       {allocs.length === 0 ? (
         <div className="empty">لا حصص بعد — وزّع السلعة أولًا</div>
       ) : (
@@ -25,7 +40,8 @@ export default function ShipmentTracking({ shipment, onClose }) {
                 <div className="track-col-head">
                   <b>{a.traveler_name}</b>
                   <span className="code-chip" dir="ltr">{a.code}</span>
-                  <div className="small muted">{a.pieces} قطعة • {doneCount}/{stages.length} مراحل</div>
+                  <div className="small muted">{a.pieces} قطعة • سعر القطعة {fmt(a.piece_price)}</div>
+                  <div className="small muted">{doneCount}/{stages.length} مراحل</div>
                 </div>
                 <div className="stage-timeline compact">
                   {stages.map((st) => (

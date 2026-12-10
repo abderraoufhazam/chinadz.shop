@@ -15,7 +15,7 @@ export default function TravelerHome() {
   const [trackFor, setTrackFor] = useState(null)
 
   const load = () => api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
-  useEffect(() => { load() }, [])
+  useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv) }, [])
 
   const claim = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
@@ -58,7 +58,7 @@ export default function TravelerHome() {
         {list.length === 0 ? <Empty text="لا حصص بعد — اربط بكودك أعلاه" /> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th></th></tr></thead>
+              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>سعر القطعة</th><th>أجرتي</th><th></th></tr></thead>
               <tbody>
                 {list.map((s) => {
                   const mine = s.allocations || []
@@ -70,6 +70,7 @@ export default function TravelerHome() {
                       </td>
                       <td>{s.description || '—'}</td>
                       <td>{mine.reduce((x, a) => x + (Number(a.pieces) || 0), 0) || s.pieces || '—'}</td>
+                      <td className="small">{mine.map((a) => fmt(a.piece_price)).join(' • ') || '—'}</td>
                       <td className="money">{showPrices ? fmt(mine.reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0) : '••••'}</td>
                       <td><button className="btn sm primary" onClick={() => setTrackFor({ shipment: s, allocation: mine[0] })}>تتبع</button></td>
                     </tr>

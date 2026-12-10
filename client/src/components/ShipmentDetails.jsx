@@ -78,7 +78,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
               <div>
                 <b>{a.traveler_name}</b>
                 {a.code && <span className="code-chip" dir="ltr" style={{ marginInlineStart: 6 }}>{a.code}</span>}
-                <div className="small muted">{a.pieces} قطعة • {a.mode === 'per_kg' ? 'بالكلغ' : 'بالقطعة'} × {money(a.rate)}</div>
+                <div className="small muted">{a.pieces} قطعة • {a.mode === 'per_kg' ? 'بالكلغ' : 'بالقطعة'} × {money(a.rate)} • سعر القطعة {money(a.piece_price)}</div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span className="money-strong">{money(a.total)}</span>

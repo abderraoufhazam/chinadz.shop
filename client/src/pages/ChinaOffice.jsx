@@ -55,7 +55,7 @@ export default function ChinaOffice() {
     api.get('/directory/travelers').then((r) => setTravelers(r.data.travelers)).catch(() => {})
     api.get('/directory/algeria-office').then((r) => setAlgeriaOffices(r.data.offices)).catch(() => {})
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv) }, [])
 
   const onTravPassport = (e) => {
     const f = e.target.files[0]

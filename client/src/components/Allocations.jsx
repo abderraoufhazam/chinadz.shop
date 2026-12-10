@@ -96,7 +96,7 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
           </Field>
           <Field label={form.mode === 'per_kg' ? 'سعر الكيلوغرام (دج)' : 'سعر القطعة (دج)'}><input className="input" type="number" value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} required /></Field>
         </div>
-        {preview > 0 && <div className="small muted mb">إجمالي هذه الحصة: <b>{fmt(preview)}</b></div>}
+        {preview > 0 && <div className="small muted mb">إجمالي هذه الحصة: <b>{fmt(preview)}</b> • سعر القطعة الواحدة: <b>{fmt(form.mode === 'per_piece' ? rate : rate * wpp)}</b></div>}
         <div className="modal-actions">
           {editId && <button type="button" className="btn" onClick={reset}>إلغاء التعديل</button>}
           <button className="btn primary">{editId ? 'حفظ التعديل' : '+ إضافة الحصة'}</button>

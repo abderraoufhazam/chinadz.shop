@@ -62,7 +62,8 @@ async function allocationsOf(shipmentId) {
   const rows = await db.prepare('SELECT * FROM allocations WHERE shipment_id=? ORDER BY created_at ASC').all(shipmentId)
   const out = []
   for (const a of rows) {
-    out.push({ ...a, status_label: simpleStatusLabel(a.status), stages: await stagesOfAllocation(a.id) })
+    const piece_price = a.mode === 'per_piece' ? (Number(a.rate) || 0) : round2((Number(a.rate) || 0) * (Number(a.weight_per_piece) || 0))
+    out.push({ ...a, piece_price, status_label: simpleStatusLabel(a.status), stages: await stagesOfAllocation(a.id) })
   }
   return out
 }
@@ -452,6 +453,7 @@ router.post('/:id/allocations', async (req, res) => {
   await audit(req.user, 'allocation.create', 'shipment', s.id)
   const created = await db.prepare('SELECT * FROM allocations WHERE id=?').get(id)
   created.stages = await stagesOfAllocation(id)
+  created.piece_price = created.mode === 'per_piece' ? (Number(created.rate) || 0) : round2((Number(created.rate) || 0) * (Number(created.weight_per_piece) || 0))
   res.json({ allocation: created })
 })
 
@@ -492,6 +494,7 @@ router.put('/:id/allocations/:aid', async (req, res) => {
   await deriveShipmentStatus(s.id)
   const updated = await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id)
   updated.stages = await stagesOfAllocation(a.id)
+  updated.piece_price = updated.mode === 'per_piece' ? (Number(updated.rate) || 0) : round2((Number(updated.rate) || 0) * (Number(updated.weight_per_piece) || 0))
   res.json({ allocation: updated })
 })
 
@@ -576,6 +579,21 @@ router.get('/summary', async (req, res) => {
     totals: { client: round2(totalClient), traveler: round2(totalTraveler), profit: round2(totalClient - totalTraveler) },
     by_status: byStatus
   })
+})
+
+router.get('/:id', async (req, res) => {
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
+  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  if (isOffice(req.user)) {
+    if (s.office_id !== req.user.office_id) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+    return res.json({ shipment: await shipmentFor(req.user, s) })
+  }
+  if (req.user.role === 'traveler') {
+    const alloc = await db.prepare('SELECT * FROM allocations WHERE shipment_id=? AND traveler_user_id=?').get(s.id, req.user.id)
+    if (s.traveler_user_id !== req.user.id && !alloc) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+    return res.json({ shipment: await shipmentFor(req.user, s) })
+  }
+  res.status(403).json({ error: 'لا تملك الصلاحية' })
 })
 
 export default router
