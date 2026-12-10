@@ -353,4 +353,19 @@ router.post('/:id/damage', async (req, res) => {
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
+router.get('/summary', async (req, res) => {
+  if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const all = await db.prepare('SELECT * FROM shipments WHERE office_id=?').all(req.user.office_id)
+  const done = all.filter((s) => ['arrived', 'delivered'].includes(s.status))
+  const totalClient = done.reduce((sum, s) => sum + (Number(s.client_total_final) || 0), 0)
+  const totalTraveler = done.reduce((sum, s) => sum + (Number(s.traveler_total) || 0), 0)
+  const byStatus = {}
+  for (const s of all) byStatus[s.status] = (byStatus[s.status] || 0) + 1
+  res.json({
+    counts: { total: all.length, done: done.length, in_progress: all.length - done.length },
+    totals: { client: round2(totalClient), traveler: round2(totalTraveler), profit: round2(totalClient - totalTraveler) },
+    by_status: byStatus
+  })
+})
+
 export default router

@@ -187,19 +187,33 @@ tr:hover td { background: #f5f9ff; }
 .tabs button:hover { color: var(--text); }
 .tabs button.active { background: #fff; color: var(--primary); box-shadow: var(--shadow); }
 
-/* Toolbar (add button | tabs | title) — sticky */
-.toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.8rem; margin-bottom: 1rem; position: sticky; top: 58px; z-index: 15; background: rgba(245, 247, 251, 0.97); backdrop-filter: saturate(180%) blur(10px); border-radius: 12px; padding: 0.5rem 0.65rem; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05); }
+/* Toolbar (add button | tabs | title) */
+.toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.8rem; margin-bottom: 0.5rem; }
+
+/* Sticky head (toolbar + search) */
+.sticky-head { position: sticky; top: 58px; z-index: 15; background: rgba(245, 247, 251, 0.97); backdrop-filter: saturate(180%) blur(10px); border-radius: 12px; padding: 0.5rem 0.65rem; margin-bottom: 1rem; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05); }
+.sticky-head .search-row { margin-bottom: 0; }
 .toolbar-left { justify-self: start; }
 .toolbar-right { justify-self: end; }
 .toolbar-right h2 { margin: 0; font-size: 1.15rem; font-weight: 800; }
 .toolbar .tabs { margin-bottom: 0; }
 @media (max-width: 700px) {
-  .toolbar { grid-template-columns: 1fr; position: static; }
+  .sticky-head { position: static; }
+  .toolbar { grid-template-columns: 1fr; }
   .toolbar-left, .toolbar-right { justify-self: center; }
 }
 
 .search-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
 .search-input { flex: 1; min-width: 220px; }
+
+/* Business summary modal */
+.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin-bottom: 0.7rem; }
+.summary-box { border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 0.8rem; background: #f8fafc; text-align: center; }
+.summary-box b { display: block; font-size: 1.15rem; color: var(--primary); }
+.summary-box span { font-size: 0.78rem; color: var(--muted); }
+.summary-box.green b { color: var(--green); }
+.summary-box.amber b { color: var(--amber); }
+@media (max-width: 600px) { .summary-grid { grid-template-columns: 1fr; } }
 
 /* Page header */
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }

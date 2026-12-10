@@ -193,35 +193,36 @@ export default function ChinaOffice() {
         <div className="stat-box green"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
       </div>
 
-      <div className="toolbar">
-        <div className="toolbar-left">
-          {tab === 'goods' && <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>}
-          {tab === 'clients' && <button className="btn primary" onClick={() => { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }}>+ إضافة زبون</button>}
-          {tab === 'travelers' && <button className="btn primary" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}>+ إضافة مسافر</button>}
+      <div className="sticky-head">
+        <div className="toolbar">
+          <div className="toolbar-left">
+            {tab === 'goods' && <button className="btn primary" onClick={() => setShowGoods(true)}>+ إضافة سلعة</button>}
+            {tab === 'clients' && <button className="btn primary" onClick={() => { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }}>+ إضافة زبون</button>}
+            {tab === 'travelers' && <button className="btn primary" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}>+ إضافة مسافر</button>}
+          </div>
+          <div className="tabs">
+            <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
+            <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
+            <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
+            <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
+          </div>
+          <div className="toolbar-right">
+            {tab === 'goods' && <h2>سلع المكتب ({filteredGoods.length})</h2>}
+            {tab === 'clients' && <h2>الزبائن ({filteredClients.length})</h2>}
+            {tab === 'travelers' && <h2>المسافرون ({filteredTravelers.length})</h2>}
+            {tab === 'algeria' && <h2>المكتب الجزائري</h2>}
+          </div>
         </div>
-        <div className="tabs">
-          <button className={tab === 'goods' ? 'active' : ''} onClick={() => setTab('goods')}>السلع</button>
-          <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}>الزبائن</button>
-          <button className={tab === 'travelers' ? 'active' : ''} onClick={() => setTab('travelers')}>المسافرون</button>
-          <button className={tab === 'algeria' ? 'active' : ''} onClick={() => setTab('algeria')}>المكتب الجزائري</button>
-        </div>
-        <div className="toolbar-right">
-          {tab === 'goods' && <h2>سلع المكتب ({filteredGoods.length})</h2>}
-          {tab === 'clients' && <h2>الزبائن ({filteredClients.length})</h2>}
-          {tab === 'travelers' && <h2>المسافرون ({filteredTravelers.length})</h2>}
-          {tab === 'algeria' && <h2>المكتب الجزائري</h2>}
-        </div>
-      </div>
 
-      <div className="search-row">
-        <input
-          className="input search-input"
-          placeholder="🔍 بحث بالاسم، الهاتف، الكود، أو اسم السلعة…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>
-        <button className="btn sm" onClick={downloadBackup} title="نسخة احتياطية كاملة (JSON)">💾 نسخة احتياطية</button>
+        <div className="search-row">
+          <input
+            className="input search-input"
+            placeholder="🔍 بحث بالاسم، الهاتف، الكود، أو اسم السلعة…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>
+        </div>
       </div>
 
       {tab === 'goods' && (

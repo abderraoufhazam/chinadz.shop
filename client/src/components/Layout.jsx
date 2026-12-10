@@ -1,11 +1,15 @@
+import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
 import { usePrices } from '../PriceContext'
 import { EyeIcon } from './ui'
+import BusinessSummary from './BusinessSummary'
 
 export default function Layout() {
   const { user, logout } = useAuth()
   const { showPrices, togglePrices } = usePrices()
+  const [showSummary, setShowSummary] = useState(false)
+  const isOffice = user && (user.role === 'manager' || user.role === 'staff')
   const isAdmin = user?.role === 'admin'
   const isTraveler = user?.role === 'traveler'
   const canChina = ['china', 'all'].includes(user?.branch)
@@ -26,6 +30,7 @@ export default function Layout() {
           {canAlgeria && <NavLink to="/algeria">مكتب الجزائر</NavLink>}
         </nav>
         <div className="spacer" />
+        {isOffice && <button className="btn ghost sm" onClick={() => setShowSummary(true)} title="ملخص الأعمال والربح الصافي">📊</button>}
         <button className="btn ghost sm" onClick={togglePrices} title={showPrices ? 'إخفاء الأسعار' : 'إظهار الأسعار'}>
           <EyeIcon closed={!showPrices} />
         </button>
@@ -41,6 +46,7 @@ export default function Layout() {
       <div className="container">
         <Outlet />
       </div>
+      {showSummary && <BusinessSummary onClose={() => setShowSummary(false)} />}
     </>
   )
 }
