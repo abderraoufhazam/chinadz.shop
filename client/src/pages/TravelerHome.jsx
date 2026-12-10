@@ -10,7 +10,6 @@ export default function TravelerHome() {
   const { showPrices } = usePrices()
   const [list, setList] = useState([])
   const [claimCode, setClaimCode] = useState('')
-  const [allocCode, setAllocCode] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [trackFor, setTrackFor] = useState(null)
@@ -20,13 +19,7 @@ export default function TravelerHome() {
 
   const claim = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
-    try { await api.post('/shipments/claim', { traveler_code: claimCode }); setOk('تم ربط الشحنة بحسابك'); setClaimCode(''); load() }
-    catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
-  }
-
-  const claimAlloc = async (e) => {
-    e.preventDefault(); setErr(''); setOk('')
-    try { await api.post('/shipments/claim-allocation', { code: allocCode }); setOk('تم ربط الحصة بحسابك'); setAllocCode(''); load() }
+    try { await api.post('/shipments/claim', { traveler_code: claimCode }); setOk('تم الربط بنجاح'); setClaimCode(''); load() }
     catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
@@ -52,34 +45,24 @@ export default function TravelerHome() {
         <div className="small muted mt">كود المسافر الخاص بك: <b dir="ltr">{user?.member_code}</b> — احتفظ به.</div>
       </Card>
 
-      <div className="grid grid-2" style={{ marginTop: '0.8rem' }}>
-        <Card>
-          <h2>ربط حصة بكودها</h2>
-          <p className="muted small">أدخل كود الحصة الذي أعطاك إياه المكتب (يبدأ بـ TR-).</p>
-          <form onSubmit={claimAlloc} className="flex">
-            <input className="input" dir="ltr" placeholder="TR-XXXXXXXX" value={allocCode} onChange={(e) => setAllocCode(e.target.value.toUpperCase())} required />
-            <button className="btn primary">ربط الحصة</button>
-          </form>
-        </Card>
-        <Card>
-          <h2>ربط شحنة بكود المسافر</h2>
-          <p className="muted small">أدخل كودك الذي يبدأ بـ TRV-.</p>
-          <form onSubmit={claim} className="flex">
-            <input className="input" dir="ltr" placeholder="TRV-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value.toUpperCase())} required />
-            <button className="btn primary">ربط</button>
-          </form>
-        </Card>
-      </div>
+      <Card style={{ marginTop: '0.8rem' }}>
+        <h2>ربط بكودك</h2>
+        <p className="muted small">أدخل كود الحصة (TR-) أو كود المسافر (TRV-) الذي أعطاك إياه المكتب.</p>
+        <form onSubmit={claim} className="flex">
+          <input className="input" dir="ltr" placeholder="TR-XXXXXXXX أو TRV-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value.toUpperCase())} required />
+          <button className="btn primary">ربط</button>
+        </form>
+      </Card>
 
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
 
       <Card style={{ marginTop: '0.8rem' }}>
         <h2>حصصي ({list.length})</h2>
-        {list.length === 0 ? <Empty text="لا حصص بعد — اربط حصة بكودها أعلاه" /> : (
+        {list.length === 0 ? <Empty text="لا حصص بعد — اربط بكودك أعلاه" /> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th>حالة التتبع</th><th></th></tr></thead>
+              <thead><tr><th>السلعة / الكود</th><th>الوصف</th><th>حصتي (قطع)</th><th>أجرتي</th><th>حالة الحصة</th><th></th></tr></thead>
               <tbody>
                 {list.map((s) => {
                   const mine = s.allocations || []
@@ -102,7 +85,7 @@ export default function TravelerHome() {
                           </select>
                         )) : s.status_label}
                       </td>
-                      <td><button className="btn sm primary" onClick={() => setTrackFor({ shipment: s, allocation: mine[0] })}>التتبع</button></td>
+                      <td><button className="btn sm primary" onClick={() => setTrackFor({ shipment: s, allocation: mine[0] })}>تتبع</button></td>
                     </tr>
                   )
                 })}

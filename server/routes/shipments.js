@@ -450,7 +450,9 @@ router.post('/:id/allocations', async (req, res) => {
   await initAllocationStages(id)
   await deriveShipmentStatus(s.id)
   await audit(req.user, 'allocation.create', 'shipment', s.id)
-  res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(id) })
+  const created = await db.prepare('SELECT * FROM allocations WHERE id=?').get(id)
+  created.stages = await stagesOfAllocation(id)
+  res.json({ allocation: created })
 })
 
 router.put('/:id/allocations/:aid', async (req, res) => {
@@ -488,7 +490,9 @@ router.put('/:id/allocations/:aid', async (req, res) => {
       t ? t.neighborhood : a.traveler_neighborhood,
       a.id)
   await deriveShipmentStatus(s.id)
-  res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
+  const updated = await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id)
+  updated.stages = await stagesOfAllocation(a.id)
+  res.json({ allocation: updated })
 })
 
 router.delete('/:id/allocations/:aid', async (req, res) => {
