@@ -151,7 +151,20 @@ router.get('/', async (req, res) => {
   if (isOffice(req.user)) {
     let rows
     if (req.user.branch === 'algeria') {
-      rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? AND (algeria_office_user_id=? OR algeria_office_user_id IS NULL) ORDER BY created_at DESC').all(req.user.office_id, req.user.id)
+      rows = await db.prepare(`
+        SELECT DISTINCT s.* FROM shipments s
+        LEFT JOIN allocations a ON a.shipment_id = s.id
+        WHERE s.office_id=?
+        AND (
+          s.algeria_office_user_id = ?
+          OR a.algeria_office_user_id = ?
+          OR (
+            s.algeria_office_user_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM allocations a2 WHERE a2.shipment_id = s.id AND a2.algeria_office_user_id IS NOT NULL)
+          )
+        )
+        ORDER BY s.created_at DESC
+      `).all(req.user.office_id, req.user.id, req.user.id)
     } else {
       rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
     }
@@ -444,10 +457,16 @@ router.post('/:id/allocations', async (req, res) => {
   const wpp = Number(s.weight_per_piece) || 0
   const wkg = round2(p * wpp)
   const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
+  let destId = null
+  if (req.body.algeria_office_user_id) {
+    const dest = await db.prepare("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'").get(req.body.algeria_office_user_id, req.user.office_id)
+    if (!dest) return res.status(400).json({ error: 'اختر مكتب الجزائر المستلم' })
+    destId = dest.id
+  }
   const id = uid()
   const code = makeCode('TR')
-  await db.prepare('INSERT INTO allocations (id, code, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(id, code, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned')
+  await db.prepare('INSERT INTO allocations (id, code, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status, algeria_office_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, code, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned', destId)
   await initAllocationStages(id)
   await deriveShipmentStatus(s.id)
   await audit(req.user, 'allocation.create', 'shipment', s.id)
@@ -479,7 +498,15 @@ router.put('/:id/allocations/:aid', async (req, res) => {
     t = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(req.body.traveler_id, req.user.office_id)
     if (!t) return res.status(400).json({ error: 'اختر مسافرًا من القائمة' })
   }
-  await db.prepare('UPDATE allocations SET pieces=?, weight_per_piece=?, weight_kg=?, mode=?, rate=?, total=?, traveler_id=?, traveler_user_id=?, traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, updated_at=now() WHERE id=?')
+  let destId = a.algeria_office_user_id
+  if (req.body.algeria_office_user_id !== undefined) {
+    if (req.body.algeria_office_user_id) {
+      const dest = await db.prepare("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'").get(req.body.algeria_office_user_id, req.user.office_id)
+      if (!dest) return res.status(400).json({ error: 'اختر مكتب الجزائر المستلم' })
+      destId = dest.id
+    } else destId = null
+  }
+  await db.prepare('UPDATE allocations SET pieces=?, weight_per_piece=?, weight_kg=?, mode=?, rate=?, total=?, traveler_id=?, traveler_user_id=?, traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, algeria_office_user_id=?, updated_at=now() WHERE id=?')
     .run(p, wpp, wkg, mode, rate, amount,
       t ? t.id : a.traveler_id,
       t ? (t.traveler_user_id || null) : a.traveler_user_id,
@@ -490,6 +517,7 @@ router.put('/:id/allocations/:aid', async (req, res) => {
       t ? t.wilaya : a.traveler_wilaya,
       t ? t.commune : a.traveler_commune,
       t ? t.neighborhood : a.traveler_neighborhood,
+      destId,
       a.id)
   await deriveShipmentStatus(s.id)
   const updated = await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id)

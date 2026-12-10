@@ -59,7 +59,9 @@ export default function TravelerHome() {
                   <div>الهاتف: <b dir="ltr">{user?.phone || '—'}</b></div>
                   <div>البريد: <b dir="ltr">{user?.email || '—'}</b></div>
                 </div>
-                <div className="small muted mt">كود المسافر الخاص بك: <b dir="ltr">{user?.member_code}</b> — أعطِه لمكتب الصين.</div>
+                <div className="small muted mt">كود المسافر الخاص بك: <b dir="ltr">{user?.member_code}</b> — أعطِه لمكتب الصين.
+                  <button className="btn sm" style={{ marginInlineStart: 6 }} onClick={() => { try { navigator.clipboard.writeText(user?.member_code || '') } catch {} setOk('تم نسخ كودك ✓') }}>📋 نسخ</button>
+                </div>
               </Card>
 
               <div className="stats-row" style={{ marginTop: '1rem' }}>

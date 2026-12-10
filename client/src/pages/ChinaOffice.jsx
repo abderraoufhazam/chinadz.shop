@@ -616,7 +616,7 @@ export default function ChinaOffice() {
         />
       )}
       {allocFor && (
-        <Allocations shipment={allocFor} travelers={travelers} onClose={() => setAllocFor(null)} onSaved={load} />
+        <Allocations shipment={allocFor} travelers={travelers} algeriaOffices={algeriaOffices} onClose={() => setAllocFor(null)} onSaved={load} />
       )}
     </>
   )

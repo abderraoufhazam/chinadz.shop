@@ -183,6 +183,7 @@ const SCHEMA = [
     total DOUBLE PRECISION DEFAULT 0,
     status TEXT DEFAULT 'assigned',
     traveler_code TEXT,
+    algeria_office_user_id TEXT,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
   )`,
@@ -214,7 +215,8 @@ const MIGRATIONS = [
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS original_rate DOUBLE PRECISION',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT',
-  'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS code TEXT'
+  'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS code TEXT',
+  'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT'
 ]
 
 let schemaReady = false

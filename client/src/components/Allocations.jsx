@@ -2,12 +2,13 @@ import { useState } from 'react'
 import api from '../api'
 import { ErrorBox, Field, Modal, fmt } from './ui'
 
-export default function Allocations({ shipment, travelers, onClose, onSaved }) {
+export default function Allocations({ shipment, travelers, algeriaOffices = [], onClose, onSaved }) {
   const [list, setList] = useState(shipment.allocations || [])
-  const [form, setForm] = useState({ traveler_id: '', pieces: '', mode: 'per_piece', rate: '' })
+  const [form, setForm] = useState({ traveler_id: '', pieces: '', mode: 'per_piece', rate: '', algeria_office_user_id: algeriaOffices.length === 1 ? algeriaOffices[0].id : '' })
   const [editId, setEditId] = useState(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  const [lastCode, setLastCode] = useState('')
 
   const total = Number(shipment.pieces) || 0
   const allocated = list.reduce((s, a) => s + (Number(a.pieces) || 0), 0)
@@ -17,20 +18,24 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
   const rate = Number(form.rate) || 0
   const preview = form.mode === 'per_kg' ? p * wpp * rate : p * rate
 
-  const reset = () => { setForm({ traveler_id: '', pieces: '', mode: 'per_piece', rate: '' }); setEditId(null) }
+  const copy = (text) => { try { navigator.clipboard.writeText(text) } catch {} setMsg('تم نسخ الكود ✓') }
+
+  const reset = () => { setForm({ traveler_id: '', pieces: '', mode: 'per_piece', rate: '', algeria_office_user_id: algeriaOffices.length === 1 ? algeriaOffices[0].id : '' }); setEditId(null) }
 
   const submit = async (e) => {
     e.preventDefault(); setErr('')
     try {
-      const payload = { traveler_id: form.traveler_id, pieces: p, mode: form.mode, rate }
+      const payload = { traveler_id: form.traveler_id, pieces: p, mode: form.mode, rate, algeria_office_user_id: form.algeria_office_user_id || null }
       if (editId) {
         const r = await api.put(`/shipments/${shipment.id}/allocations/${editId}`, payload)
         setList(list.map((a) => (a.id === editId ? { ...a, ...r.data.allocation } : a)))
         setMsg('تم حفظ التعديل')
+        setLastCode('')
       } else {
         const r = await api.post(`/shipments/${shipment.id}/allocations`, payload)
         setList([...list, r.data.allocation])
         setMsg(`تمت إضافة الحصة — الكود: ${r.data.allocation.code} (أعطه للمسافر)`)
+        setLastCode(r.data.allocation.code)
       }
       reset()
       if (onSaved) onSaved()
@@ -43,12 +48,17 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
     catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
-  const edit = (a) => { setEditId(a.id); setForm({ traveler_id: a.traveler_id || '', pieces: a.pieces, mode: a.mode, rate: a.rate }) }
+  const edit = (a) => { setEditId(a.id); setForm({ traveler_id: a.traveler_id || '', pieces: a.pieces, mode: a.mode, rate: a.rate, algeria_office_user_id: a.algeria_office_user_id || '' }) }
 
   return (
     <Modal title={`توزيع السلعة — ${shipment.code}`} onClose={onClose} wide>
       <ErrorBox>{err}</ErrorBox>
-      {msg && <div className="success-box" style={{ marginBottom: '0.6rem' }}>{msg}</div>}
+      {msg && (
+        <div className="success-box" style={{ marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <span>{msg}</span>
+          {lastCode && <button type="button" className="btn sm" onClick={() => copy(lastCode)}>📋 نسخ الكود</button>}
+        </div>
+      )}
       <div className="alloc-summary">
         <div><span>الإجمالي</span><b>{total}</b></div>
         <div><span>الموزّع</span><b>{allocated}</b></div>
@@ -62,7 +72,10 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
             {list.map((a) => (
               <tr key={a.id}>
                 <td><b>{a.traveler_name}</b></td>
-                <td>{a.code ? <span className="code-chip" dir="ltr">{a.code}</span> : '—'}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {a.code ? <span className="code-chip" dir="ltr">{a.code}</span> : '—'}
+                  {a.code && <button className="btn sm" style={{ marginInlineStart: 4 }} onClick={() => copy(a.code)} title="نسخ الكود">📋</button>}
+                </td>
                 <td>{a.pieces}</td>
                 <td>{a.mode === 'per_kg' ? 'بالكلغ' : 'بالقطعة'}</td>
                 <td>{fmt(a.rate)}</td>
@@ -86,6 +99,14 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
             </select>
           </Field>
           <Field label="عدد القطع"><input className="input" type="number" value={form.pieces} onChange={(e) => setForm({ ...form, pieces: e.target.value })} required /></Field>
+          <Field label="المكتب الجزائري المستلم">
+            <select className="input" value={form.algeria_office_user_id} onChange={(e) => setForm({ ...form, algeria_office_user_id: e.target.value })}>
+              {algeriaOffices.length > 1 && <option value="">— اختر المكتب —</option>}
+              {algeriaOffices.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+            {algeriaOffices.length === 1 && <div className="small muted">✓ مكتب واحد — تم اختياره تلقائيًا</div>}
+            {algeriaOffices.length === 0 && <div className="small muted">لا توجد مكاتب جزائرية بعد</div>}
+          </Field>
         </div>
         <div className="row">
           <Field label="التسعير">
