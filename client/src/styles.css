@@ -294,6 +294,17 @@ tr:hover td { background: #f5f9ff; }
 .detail-row .k { color: var(--muted); }
 .detail-row .strong { font-weight: 800; color: var(--primary); }
 
+/* Allocations */
+.alloc-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin-bottom: 0.8rem; }
+.alloc-summary > div { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.7rem; text-align: center; }
+.alloc-summary span { display: block; color: var(--muted); font-size: 0.78rem; }
+.alloc-summary b { font-size: 1.2rem; }
+.alloc-summary .amber b { color: var(--amber); }
+.alloc-summary .green b { color: var(--green); }
+.alloc-row { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid #eef2f7; flex-wrap: wrap; }
+.alloc-row:last-child { border-bottom: none; }
+.alloc-status { width: auto !important; padding: 0.25rem 0.5rem; font-size: 0.8rem; }
+
 /* ===== الفواتير (ربع A4) ===== */
 .invoice-sheet { background: #fff; color: #0f172a; width: 100%; max-width: 340px; margin: 0 auto; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .inv-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.65rem; background: linear-gradient(135deg, #0d6efd, #6ea8fe); color: #fff; }

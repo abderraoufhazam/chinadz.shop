@@ -7,6 +7,7 @@ import StageTracker from '../components/StageTracker'
 import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
+import Allocations from '../components/Allocations'
 import { buildSummaryHtml, buildBackupJson, downloadFile } from '../report'
 
 const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '', original_rate: '' }
@@ -33,6 +34,7 @@ export default function ChinaOffice() {
   const [aoEdit, setAoEdit] = useState(null)
   const [aoEditForm, setAoEditForm] = useState({ name: '', password: '' })
   const [goodsEdit, setGoodsEdit] = useState(null)
+  const [allocFor, setAllocFor] = useState(null)
   const [search, setSearch] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -166,6 +168,7 @@ export default function ChinaOffice() {
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
       <button className="btn sm" onClick={() => setGoodsEdit({ id: s.id, code: s.code, description: s.description || '', pieces: s.pieces || '', weight_per_piece: s.weight_per_piece || '', client_mode: s.client_mode || 'per_piece', client_rate: s.client_rate || '', original_rate: s.original_rate || '' })}>تعديل</button>
+      {(Number(s.pieces) || 0) > 0 && <button className="btn sm green" onClick={() => setAllocFor(s)}>توزيع 👥</button>}
       {s.status === 'received_china' && (
         <>
           <button className="btn sm primary" onClick={() => setDeliverFor(s)}>توصيل السلعة</button>
@@ -539,7 +542,11 @@ export default function ChinaOffice() {
           onClose={() => setDetailsFor(null)}
           onTrack={() => { setTrackFor(detailsFor); setDetailsFor(null) }}
           onInvoice={(type) => { setInvoiceFor({ s: detailsFor, type }); setDetailsFor(null) }}
+          onAllocStatus={(aid, status) => { api.post(`/shipments/${detailsFor.id}/allocations/${aid}/status`, { status }).then(() => { load(); setDetailsFor(null) }).catch(() => {}) }}
         />
+      )}
+      {allocFor && (
+        <Allocations shipment={allocFor} travelers={travelers} onClose={() => setAllocFor(null)} onSaved={load} />
       )}
     </>
   )

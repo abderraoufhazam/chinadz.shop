@@ -10,7 +10,7 @@ function Row({ k, v, ltr, strong }) {
   )
 }
 
-export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoice }) {
+export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoice, onAllocStatus }) {
   const { showPrices } = usePrices()
   const money = (n) => (showPrices ? fmt(n) : '••••')
   const fees = Array.isArray(s.extra_fees) ? s.extra_fees : []
@@ -66,6 +66,31 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
         </div>
         {s.damaged_pieces > 0 && <Row k="القطع المتلفة" v={showPrices ? `${s.damaged_pieces} (تعويض ${fmt(s.damage_total)})` : '••••'} />}
       </div>
+
+      {Array.isArray(s.allocations) && s.allocations.length > 0 && (
+        <div className="detail-box mt">
+          <h3 className="detail-title">المسافرون وحصصهم ({s.allocations.length})</h3>
+          {s.allocations.map((a) => (
+            <div key={a.id} className="alloc-row">
+              <div>
+                <b>{a.traveler_name}</b>
+                <span className="small muted"> — {a.pieces} قطعة • {a.mode === 'per_kg' ? 'بالكلغ' : 'بالقطعة'} × {money(a.rate)}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="money-strong">{money(a.total)}</span>
+                {onAllocStatus ? (
+                  <select className="input alloc-status" value={a.status} onChange={(e) => onAllocStatus(a.id, e.target.value)}>
+                    <option value="assigned">مُسندة</option>
+                    <option value="in_transit">في الطريق</option>
+                    <option value="arrived">وصلت</option>
+                    <option value="delivered">مسلّمة</option>
+                  </select>
+                ) : <Badge color={statusColor(a.status)}>{a.status_label}</Badge>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {Array.isArray(s.photos) && s.photos.length > 0 && (
         <div className="detail-box mt">

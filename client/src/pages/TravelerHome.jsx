@@ -64,7 +64,7 @@ export default function TravelerHome() {
                     <td><b>{s.code}</b></td>
                     <td>{s.description || '—'}</td>
                     <td>{s.weight_kg ? s.weight_kg + ' كلغ' : s.pieces ? s.pieces + ' قطعة' : '—'}</td>
-                    <td className="money">{showPrices ? fmt(s.traveler_total || 0) : '••••'}</td>
+                    <td className="money">{showPrices ? fmt((s.allocations || []).reduce((x, a) => x + (Number(a.total) || 0), 0) || s.traveler_total || 0) : '••••'}</td>
                     <td>{s.city_china || '—'} ← {s.city_algeria || '—'}</td>
                     <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>تحديث التتبع</button></td>
                   </tr>

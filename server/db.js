@@ -161,6 +161,32 @@ const SCHEMA = [
     traveler_user_id TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS allocations (
+    id TEXT PRIMARY KEY,
+    shipment_id TEXT NOT NULL,
+    office_id TEXT NOT NULL,
+    traveler_id TEXT,
+    traveler_user_id TEXT,
+    traveler_name TEXT,
+    traveler_phone_china TEXT,
+    traveler_phone_algeria TEXT,
+    traveler_passport TEXT,
+    traveler_wilaya TEXT,
+    traveler_commune TEXT,
+    traveler_neighborhood TEXT,
+    pieces DOUBLE PRECISION DEFAULT 0,
+    weight_per_piece DOUBLE PRECISION DEFAULT 0,
+    weight_kg DOUBLE PRECISION DEFAULT 0,
+    mode TEXT DEFAULT 'per_piece',
+    rate DOUBLE PRECISION DEFAULT 0,
+    total DOUBLE PRECISION DEFAULT 0,
+    status TEXT DEFAULT 'assigned',
+    traveler_code TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_alloc_shipment ON allocations(shipment_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_alloc_traveler ON allocations(traveler_user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_shipments_office ON shipments(office_id)`,
   `CREATE INDEX IF NOT EXISTS idx_payments_office ON payments(office_id)`
 ]

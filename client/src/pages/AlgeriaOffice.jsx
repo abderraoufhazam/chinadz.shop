@@ -110,6 +110,7 @@ export default function AlgeriaOffice() {
           onClose={() => setDetailsFor(null)}
           onTrack={() => { setTrackFor(detailsFor); setDetailsFor(null) }}
           onInvoice={(type) => { setInvoiceFor({ s: detailsFor, type }); setDetailsFor(null) }}
+          onAllocStatus={(aid, status) => { api.post(`/shipments/${detailsFor.id}/allocations/${aid}/status`, { status }).then(() => { load(); setDetailsFor(null) }).catch(() => {}) }}
         />
       )}
     </>

@@ -35,9 +35,16 @@ async function initStages(shipmentId) {
   }
 }
 
+async function allocationsOf(shipmentId) {
+  const rows = await db.prepare('SELECT * FROM allocations WHERE shipment_id=? ORDER BY created_at ASC').all(shipmentId)
+  return rows.map((a) => ({ ...a, status_label: simpleStatusLabel(a.status) }))
+}
+
 async function shipmentFor(user, s) {
   const office = isOffice(user)
   const stages = await stagesOf(s.id)
+  const allAlloc = await allocationsOf(s.id)
+  const allocations = office ? allAlloc : allAlloc.filter((a) => a.traveler_user_id === user.id)
   const base = {
     id: s.id,
     code: s.code,
@@ -82,12 +89,14 @@ async function shipmentFor(user, s) {
       damaged_pieces: s.damaged_pieces,
       damage_total: s.damage_total,
       algeria_office_user_id: s.algeria_office_user_id,
+      allocations,
       paid_traveler: !!s.paid_traveler,
       paid_client: !!s.paid_client
     }
   }
   return {
     ...base,
+    allocations,
     traveler_code: s.traveler_code,
     traveler_name: s.traveler_name,
     traveler_mode: s.traveler_mode,
@@ -108,7 +117,7 @@ const getOfficeShipment = async (req, res) => {
 
 router.get('/', async (req, res) => {
   if (req.user.role === 'traveler') {
-    const rows = await db.prepare('SELECT * FROM shipments WHERE traveler_user_id=? ORDER BY created_at DESC').all(req.user.id)
+    const rows = await db.prepare('SELECT DISTINCT s.* FROM shipments s LEFT JOIN allocations a ON a.shipment_id = s.id WHERE s.traveler_user_id=? OR a.traveler_user_id=? ORDER BY s.created_at DESC').all(req.user.id, req.user.id)
     return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
   }
   if (isOffice(req.user)) {
@@ -353,12 +362,104 @@ router.post('/:id/damage', async (req, res) => {
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
+// ===== توزيع السلعة على المسافرين (حصص) =====
+async function allocatedPieces(shipmentId) {
+  const r = await db.prepare('SELECT COALESCE(SUM(pieces),0) AS s FROM allocations WHERE shipment_id=?').get(shipmentId)
+  return Number(r?.s) || 0
+}
+
+async function refreshShipmentStatus(s) {
+  const total = Number(s.pieces) || 0
+  const done = await allocatedPieces(s.id)
+  if (total > 0 && done >= total && s.status === 'received_china') {
+    await db.prepare("UPDATE shipments SET status='assigned', updated_at=now() WHERE id=?").run(s.id)
+  }
+}
+
+router.post('/:id/allocations', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  const t = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(req.body.traveler_id, req.user.office_id)
+  if (!t) return res.status(400).json({ error: 'اختر مسافرًا من القائمة' })
+  const p = Number(req.body.pieces) || 0
+  if (p <= 0) return res.status(400).json({ error: 'أدخل عدد القطع' })
+  const total = Number(s.pieces) || 0
+  const remaining = total - (await allocatedPieces(s.id))
+  if (p > remaining) return res.status(400).json({ error: `المتبقي فقط ${remaining} قطعة` })
+  const mode = req.body.mode === 'per_kg' ? 'per_kg' : 'per_piece'
+  const rate = Number(req.body.rate) || 0
+  const wpp = Number(s.weight_per_piece) || 0
+  const wkg = round2(p * wpp)
+  const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
+  const id = uid()
+  await db.prepare('INSERT INTO allocations (id, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned')
+  await refreshShipmentStatus(s)
+  await audit(req.user, 'allocation.create', 'shipment', s.id)
+  res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(id) })
+})
+
+router.put('/:id/allocations/:aid', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
+  if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
+  const p = Number(req.body.pieces) || 0
+  if (p <= 0) return res.status(400).json({ error: 'أدخل عدد القطع' })
+  const total = Number(s.pieces) || 0
+  const others = (await allocatedPieces(s.id)) - (Number(a.pieces) || 0)
+  const remaining = total - others
+  if (p > remaining) return res.status(400).json({ error: `المتبقي فقط ${remaining} قطعة` })
+  const mode = req.body.mode === 'per_kg' ? 'per_kg' : 'per_piece'
+  const rate = Number(req.body.rate) || 0
+  const wpp = Number(s.weight_per_piece) || 0
+  const wkg = round2(p * wpp)
+  const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
+  await db.prepare('UPDATE allocations SET pieces=?, weight_per_piece=?, weight_kg=?, mode=?, rate=?, total=?, updated_at=now() WHERE id=?')
+    .run(p, wpp, wkg, mode, rate, amount, a.id)
+  res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
+})
+
+router.delete('/:id/allocations/:aid', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  await db.prepare('DELETE FROM allocations WHERE id=? AND shipment_id=?').run(req.params.aid, s.id)
+  res.json({ ok: true })
+})
+
+router.post('/:id/allocations/:aid/status', async (req, res) => {
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
+  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
+  if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
+  const allowed = isOffice(req.user) || (req.user.role === 'traveler' && a.traveler_user_id === req.user.id)
+  if (!allowed) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const status = req.body.status
+  if (!['assigned', 'in_transit', 'arrived', 'delivered'].includes(status)) return res.status(400).json({ error: 'حالة غير صحيحة' })
+  await db.prepare('UPDATE allocations SET status=?, updated_at=now() WHERE id=?').run(status, a.id)
+  const allocs = await db.prepare('SELECT * FROM allocations WHERE shipment_id=?').all(s.id)
+  if (allocs.length && allocs.every((x) => x.status === 'delivered')) {
+    await db.prepare("UPDATE shipments SET status='delivered', updated_at=now() WHERE id=?").run(s.id)
+  }
+  res.json({ ok: true })
+})
+
 router.get('/summary', async (req, res) => {
   if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const all = await db.prepare('SELECT * FROM shipments WHERE office_id=?').all(req.user.office_id)
   const done = all.filter((s) => ['arrived', 'delivered'].includes(s.status))
+  const allocs = await db.prepare('SELECT a.* FROM allocations a JOIN shipments s ON s.id = a.shipment_id WHERE s.office_id=?').all(req.user.office_id)
+  const byShip = {}
+  for (const a of allocs) { (byShip[a.shipment_id] ||= []).push(a) }
   const totalClient = done.reduce((sum, s) => sum + (Number(s.client_total_final) || 0), 0)
-  const totalTraveler = done.reduce((sum, s) => sum + (Number(s.traveler_total) || 0), 0)
+  const totalTraveler = done.reduce((sum, s) => {
+    const list = byShip[s.id]
+    if (list && list.length) return sum + list.reduce((x, a) => x + (Number(a.total) || 0), 0)
+    return sum + (Number(s.traveler_total) || 0)
+  }, 0)
   const byStatus = {}
   for (const s of all) byStatus[s.status] = (byStatus[s.status] || 0) + 1
   res.json({
