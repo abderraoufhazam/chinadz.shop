@@ -56,13 +56,23 @@ router.get('/traveler-lookup', async (req, res) => {
 
 router.post('/travelers', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const { name, phone_china, phone_algeria, passport, passport_photo, wilaya, commune, neighborhood, traveler_code } = req.body
-  if (!name) return res.status(400).json({ error: 'أدخل اسم ولقب المسافر' })
+  let { name, phone_china, phone_algeria, passport, passport_photo, wilaya, commune, neighborhood, traveler_code } = req.body
   let traveler_user_id = null
   if (traveler_code) {
     const u = await db.prepare("SELECT * FROM users WHERE member_code=? AND role='traveler'").get(String(traveler_code).toUpperCase())
-    if (u) traveler_user_id = u.id
+    if (!u) return res.status(404).json({ error: 'لا يوجد مسافر بهذا الكود — يجب أن يفتح حسابًا أولًا' })
+    const dup = await db.prepare('SELECT * FROM travelers WHERE office_id=? AND traveler_user_id=?').get(req.user.office_id, u.id)
+    if (dup) return res.status(409).json({ error: 'هذا المسافر مضاف مسبقًا في مكتبك' })
+    traveler_user_id = u.id
+    name = name || u.name
+    phone_china = phone_china || u.phone_china
+    phone_algeria = phone_algeria || u.phone_algeria
+    passport = passport || u.passport
+    wilaya = wilaya || u.wilaya
+    commune = commune || u.commune
+    neighborhood = neighborhood || u.neighborhood
   }
+  if (!name) return res.status(400).json({ error: 'أدخل كود المسافر (TRV-) لإضافته' })
   let photo = null
   if (passport_photo) { try { photo = saveImage(passport_photo) } catch {} }
   const id = uid()

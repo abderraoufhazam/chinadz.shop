@@ -32,6 +32,7 @@ export default function ChinaOffice() {
   const [detailsFor, setDetailsFor] = useState(null)
   const [editingClient, setEditingClient] = useState(null)
   const [editingTraveler, setEditingTraveler] = useState(null)
+  const [travelerPreview, setTravelerPreview] = useState(null)
   const [aoEdit, setAoEdit] = useState(null)
   const [aoEditForm, setAoEditForm] = useState({ name: '', password: '' })
   const [goodsEdit, setGoodsEdit] = useState(null)
@@ -100,10 +101,10 @@ export default function ChinaOffice() {
         await api.put(`/directory/travelers/${editingTraveler}`, traveler)
         setOk('تم تعديل المسافر')
       } else {
-        await api.post('/directory/travelers', traveler)
+        await api.post('/directory/travelers', { traveler_code: traveler.traveler_code })
         setOk('تمت إضافة المسافر')
       }
-      setShowTraveler(false); setTraveler(EMPTY_TRAVELER); setEditingTraveler(null); load()
+      setShowTraveler(false); setTraveler(EMPTY_TRAVELER); setTravelerPreview(null); setEditingTraveler(null); load()
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
@@ -112,20 +113,9 @@ export default function ChinaOffice() {
     if (!traveler.traveler_code) return setErr('أدخل كود المسافر أولًا')
     try {
       const r = await api.get(`/directory/traveler-lookup?code=${encodeURIComponent(traveler.traveler_code)}`)
-      const u = r.data.traveler
-      setTraveler((prev) => ({
-        ...prev,
-        name: u.name || prev.name,
-        phone_china: u.phone_china || '',
-        phone_algeria: u.phone_algeria || '',
-        passport: u.passport || '',
-        wilaya: u.wilaya || '',
-        commune: u.commune || '',
-        neighborhood: u.neighborhood || '',
-        traveler_code: u.member_code || prev.traveler_code
-      }))
-      setOk('تم جلب بيانات المسافر — راجعها ثم أكّد الإضافة')
-    } catch (e2) { setErr(e2.response?.data?.error || 'الكود غير موجود') }
+      setTravelerPreview(r.data.traveler)
+      setOk('تم العثور على المسافر — أكّد الإضافة')
+    } catch (e2) { setTravelerPreview(null); setErr(e2.response?.data?.error || 'الكود غير موجود') }
   }
 
   const submitDeliver = async (e) => {
@@ -497,33 +487,52 @@ export default function ChinaOffice() {
 
       {/* ===== إضافة مسافر ===== */}
       {showTraveler && (
-        <Modal title={editingTraveler ? 'تعديل مسافر' : 'إضافة مسافر جديد'} onClose={() => { setShowTraveler(false); setEditingTraveler(null) }} wide>
+        <Modal title={editingTraveler ? 'تعديل مسافر' : 'إضافة مسافر جديد'} onClose={() => { setShowTraveler(false); setEditingTraveler(null); setTravelerPreview(null) }} wide>
           <ErrorBox>{err}</ErrorBox>
-          <form onSubmit={submitTraveler}>
-            <div className="row">
-              <Field label="اسم ولقب المسافر"><input className="input" value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} required /></Field>
-              <Field label="رقم الهاتف الصيني"><input className="input" dir="ltr" value={traveler.phone_china} onChange={(e) => setTraveler({ ...traveler, phone_china: e.target.value })} /></Field>
-              <Field label="رقم الهاتف الجزائري"><input className="input" dir="ltr" value={traveler.phone_algeria} onChange={(e) => setTraveler({ ...traveler, phone_algeria: e.target.value })} /></Field>
-            </div>
-            <div className="row">
-              <Field label="رقم جواز السفر"><input className="input" dir="ltr" value={traveler.passport} onChange={(e) => setTraveler({ ...traveler, passport: e.target.value })} /></Field>
-              <Field label="صورة جواز السفر (اختياري)"><input type="file" accept="image/*" onChange={onTravPassport} className="input" /></Field>
-            </div>
-            <Field label="كود حساب المسافر (TRV-) — اكتبه ثم اضغط جلب البيانات">
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <input className="input" dir="ltr" placeholder="TRV-XXXXXXXX" value={traveler.traveler_code} onChange={(e) => setTraveler({ ...traveler, traveler_code: e.target.value.toUpperCase() })} />
-                <button type="button" className="btn sm" onClick={lookupTraveler}>جلب البيانات</button>
+          {editingTraveler ? (
+            <form onSubmit={submitTraveler}>
+              <div className="row">
+                <Field label="اسم ولقب المسافر"><input className="input" value={traveler.name} onChange={(e) => setTraveler({ ...traveler, name: e.target.value })} required /></Field>
+                <Field label="رقم الهاتف الصيني"><input className="input" dir="ltr" value={traveler.phone_china} onChange={(e) => setTraveler({ ...traveler, phone_china: e.target.value })} /></Field>
+                <Field label="رقم الهاتف الجزائري"><input className="input" dir="ltr" value={traveler.phone_algeria} onChange={(e) => setTraveler({ ...traveler, phone_algeria: e.target.value })} /></Field>
               </div>
-            </Field>
-            <div className="row">
-              <WilayaCommune wilaya={traveler.wilaya} commune={traveler.commune} onWilaya={(v) => setTraveler((c) => ({ ...c, wilaya: v, commune: '' }))} onCommune={(v) => setTraveler((c) => ({ ...c, commune: v }))} />
-              <Field label="الحي"><input className="input" value={traveler.neighborhood} onChange={(e) => setTraveler({ ...traveler, neighborhood: e.target.value })} /></Field>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn" onClick={() => setShowTraveler(false)}>إلغاء</button>
-              <button className="btn primary">{editingTraveler ? 'حفظ التعديل' : 'تأكيد إضافة مسافر جديد'}</button>
-            </div>
-          </form>
+              <div className="row">
+                <Field label="رقم جواز السفر"><input className="input" dir="ltr" value={traveler.passport} onChange={(e) => setTraveler({ ...traveler, passport: e.target.value })} /></Field>
+                <Field label="صورة جواز السفر (اختياري)"><input type="file" accept="image/*" onChange={onTravPassport} className="input" /></Field>
+              </div>
+              <div className="row">
+                <WilayaCommune wilaya={traveler.wilaya} commune={traveler.commune} onWilaya={(v) => setTraveler((c) => ({ ...c, wilaya: v, commune: '' }))} onCommune={(v) => setTraveler((c) => ({ ...c, commune: v }))} />
+                <Field label="الحي"><input className="input" value={traveler.neighborhood} onChange={(e) => setTraveler({ ...traveler, neighborhood: e.target.value })} /></Field>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn" onClick={() => setShowTraveler(false)}>إلغاء</button>
+                <button className="btn primary">حفظ التعديل</button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={submitTraveler}>
+              <Field label="كود المسافر (TRV-) — من حسابه">
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <input className="input" dir="ltr" placeholder="TRV-XXXXXXXX" value={traveler.traveler_code} onChange={(e) => setTraveler({ ...traveler, traveler_code: e.target.value.toUpperCase() })} />
+                  <button type="button" className="btn sm" onClick={lookupTraveler}>عرض البيانات</button>
+                </div>
+              </Field>
+              {travelerPreview && (
+                <div className="detail-box">
+                  <div className="detail-row"><span className="k">الاسم واللقب</span><b>{travelerPreview.name}</b></div>
+                  <div className="detail-row"><span className="k">هاتف الصين</span><b dir="ltr">{travelerPreview.phone_china || '—'}</b></div>
+                  <div className="detail-row"><span className="k">هاتف الجزائر</span><b dir="ltr">{travelerPreview.phone_algeria || '—'}</b></div>
+                  <div className="detail-row"><span className="k">الجواز</span><b dir="ltr">{travelerPreview.passport || '—'}</b></div>
+                  <div className="detail-row"><span className="k">الولاية / البلدية</span><b>{[travelerPreview.wilaya, travelerPreview.commune].filter(Boolean).join(' • ') || '—'}</b></div>
+                </div>
+              )}
+              <div className="small muted mb">⚠ يجب أن يكون للمسافر حساب أولًا — الكود موجود في حسابه (يبدأ بـ TRV-).</div>
+              <div className="modal-actions">
+                <button type="button" className="btn" onClick={() => setShowTraveler(false)}>إلغاء</button>
+                <button className="btn primary" disabled={!travelerPreview}>إضافة المسافر</button>
+              </div>
+            </form>
+          )}
         </Modal>
       )}
 
