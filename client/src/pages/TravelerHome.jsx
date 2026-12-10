@@ -102,7 +102,7 @@ export default function TravelerHome() {
                           </select>
                         )) : s.status_label}
                       </td>
-                      <td><button className="btn sm primary" onClick={() => setTrackFor(s)}>التتبع</button></td>
+                      <td><button className="btn sm primary" onClick={() => setTrackFor({ shipment: s, allocation: mine[0] })}>التتبع</button></td>
                     </tr>
                   )
                 })}
@@ -111,7 +111,7 @@ export default function TravelerHome() {
           </div>
         )}
       </Card>
-      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} />}
+      {trackFor && <StageTracker shipment={trackFor.shipment} allocation={trackFor.allocation} onClose={() => setTrackFor(null)} onChanged={load} />}
     </>
   )
 }

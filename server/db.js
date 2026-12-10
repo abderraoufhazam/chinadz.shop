@@ -188,6 +188,17 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_alloc_shipment ON allocations(shipment_id)`,
   `CREATE INDEX IF NOT EXISTS idx_alloc_traveler ON allocations(traveler_user_id)`,
+  `CREATE TABLE IF NOT EXISTS allocation_stages (
+    id SERIAL PRIMARY KEY,
+    allocation_id TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    status TEXT DEFAULT 'pending',
+    photo TEXT,
+    airport_difficulty TEXT,
+    done_at TIMESTAMPTZ,
+    UNIQUE(allocation_id, stage)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_alloc_stages ON allocation_stages(allocation_id)`,
   `CREATE INDEX IF NOT EXISTS idx_shipments_office ON shipments(office_id)`,
   `CREATE INDEX IF NOT EXISTS idx_payments_office ON payments(office_id)`
 ]

@@ -35,9 +35,36 @@ async function initStages(shipmentId) {
   }
 }
 
+export async function stagesOfAllocation(allocationId) {
+  const rows = await db.prepare('SELECT * FROM allocation_stages WHERE allocation_id=?').all(allocationId)
+  const map = Object.fromEntries(rows.map((r) => [r.stage, r]))
+  return STAGE_ORDER.map((stage) => {
+    const r = map[stage]
+    return {
+      stage,
+      label: STAGE_LABELS[stage],
+      status: r ? r.status : 'pending',
+      photo: r ? r.photo : null,
+      airport_difficulty: r ? r.airport_difficulty : null,
+      done_at: r ? r.done_at : null
+    }
+  })
+}
+
+async function initAllocationStages(allocationId) {
+  for (const stage of STAGE_ORDER) {
+    await db.prepare('INSERT INTO allocation_stages (allocation_id, stage, status) VALUES (?,?,?) ON CONFLICT (allocation_id, stage) DO NOTHING')
+      .run(allocationId, stage, 'pending')
+  }
+}
+
 async function allocationsOf(shipmentId) {
   const rows = await db.prepare('SELECT * FROM allocations WHERE shipment_id=? ORDER BY created_at ASC').all(shipmentId)
-  return rows.map((a) => ({ ...a, status_label: simpleStatusLabel(a.status) }))
+  const out = []
+  for (const a of rows) {
+    out.push({ ...a, status_label: simpleStatusLabel(a.status), stages: await stagesOfAllocation(a.id) })
+  }
+  return out
 }
 
 async function shipmentFor(user, s) {
@@ -420,6 +447,7 @@ router.post('/:id/allocations', async (req, res) => {
   const code = makeCode('TR')
   await db.prepare('INSERT INTO allocations (id, code, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, code, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned')
+  await initAllocationStages(id)
   await deriveShipmentStatus(s.id)
   await audit(req.user, 'allocation.create', 'shipment', s.id)
   res.json({ allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(id) })
@@ -483,6 +511,33 @@ router.post('/:id/allocations/:aid/status', async (req, res) => {
   if (!['assigned', 'in_transit', 'arrived', 'delivered'].includes(status)) return res.status(400).json({ error: 'حالة غير صحيحة' })
   await db.prepare('UPDATE allocations SET status=?, updated_at=now() WHERE id=?').run(status, a.id)
   await deriveShipmentStatus(s.id)
+  res.json({ ok: true })
+})
+
+router.post('/:id/allocations/:aid/stage', async (req, res) => {
+  const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
+  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
+  if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
+  const allowed = isOffice(req.user) || (req.user.role === 'traveler' && a.traveler_user_id === req.user.id)
+  if (!allowed) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const { stage, status, photo, airport_difficulty } = req.body
+  if (!STAGE_ORDER.includes(stage)) return res.status(400).json({ error: 'مرحلة غير صحيحة' })
+  const done = status === 'done'
+  const existing = await db.prepare('SELECT * FROM allocation_stages WHERE allocation_id=? AND stage=?').get(a.id, stage)
+  let savedPhoto = null
+  if (photo) { try { savedPhoto = saveImage(photo) } catch {} }
+  const finalPhoto = savedPhoto || (existing ? existing.photo : null)
+  const finalDifficulty = stage === 'algeria_airport' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
+  const doneAt = done ? new Date().toISOString() : null
+  if (existing) {
+    await db.prepare('UPDATE allocation_stages SET status=?, photo=?, airport_difficulty=?, done_at=? WHERE allocation_id=? AND stage=?')
+      .run(done ? 'done' : 'pending', finalPhoto, finalDifficulty, doneAt, a.id, stage)
+  } else {
+    await db.prepare('INSERT INTO allocation_stages (allocation_id, stage, status, photo, airport_difficulty, done_at) VALUES (?,?,?,?,?,?)')
+      .run(a.id, stage, done ? 'done' : 'pending', finalPhoto, finalDifficulty, doneAt)
+  }
+  await audit(req.user, 'allocation.stage', 'allocation', a.id, { stage, done })
   res.json({ ok: true })
 })
 

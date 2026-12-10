@@ -57,22 +57,33 @@ function StageItem({ st, isCurrent, readOnly, onConfirm, onUndo }) {
   )
 }
 
-export default function StageTracker({ shipment, onClose, onChanged, readOnly }) {
-  const [stages, setStages] = useState(shipment.stages || [])
+export default function StageTracker({ shipment, allocation, onClose, onChanged, readOnly }) {
+  const [stages, setStages] = useState((allocation ? allocation.stages : shipment.stages) || [])
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
 
   const update = (stage, status, photo, difficulty) => {
     setErr(''); setOk('')
-    api.post(`/shipments/${shipment.id}/stage`, { stage, status, photo, airport_difficulty: difficulty })
-      .then((r) => { setStages(r.data.shipment.stages); setOk('تم التحديث'); onChanged && onChanged() })
+    const url = allocation
+      ? `/shipments/${shipment.id}/allocations/${allocation.id}/stage`
+      : `/shipments/${shipment.id}/stage`
+    api.post(url, { stage, status, photo, airport_difficulty: difficulty })
+      .then((r) => {
+        if (allocation) {
+          setStages((prev) => prev.map((st) => (st.stage === stage ? { ...st, status, photo: photo || st.photo, airport_difficulty: difficulty || st.airport_difficulty } : st)))
+        } else {
+          setStages(r.data.shipment.stages)
+        }
+        setOk('تم التحديث'); onChanged && onChanged()
+      })
       .catch((e) => setErr(e.response?.data?.error || 'خطأ'))
   }
 
   const currentIdx = stages.findIndex((st) => st.status !== 'done')
+  const title = allocation ? `تتبع الحصة — ${allocation.code}` : `مسار تتبع السلعة — ${shipment.code}`
 
   return (
-    <Modal title={`مسار تتبع السلعة — ${shipment.code}`} onClose={onClose} wide>
+    <Modal title={title} onClose={onClose} wide>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
       <div className="stage-timeline">
