@@ -106,6 +106,27 @@ export default function ChinaOffice() {
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
+  const lookupTraveler = async () => {
+    setErr(''); setOk('')
+    if (!traveler.traveler_code) return setErr('أدخل كود المسافر أولًا')
+    try {
+      const r = await api.get(`/directory/traveler-lookup?code=${encodeURIComponent(traveler.traveler_code)}`)
+      const u = r.data.traveler
+      setTraveler((prev) => ({
+        ...prev,
+        name: u.name || prev.name,
+        phone_china: u.phone_china || '',
+        phone_algeria: u.phone_algeria || '',
+        passport: u.passport || '',
+        wilaya: u.wilaya || '',
+        commune: u.commune || '',
+        neighborhood: u.neighborhood || '',
+        traveler_code: u.member_code || prev.traveler_code
+      }))
+      setOk('تم جلب بيانات المسافر — راجعها ثم أكّد الإضافة')
+    } catch (e2) { setErr(e2.response?.data?.error || 'الكود غير موجود') }
+  }
+
   const submitDeliver = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try {
@@ -466,7 +487,12 @@ export default function ChinaOffice() {
               <Field label="رقم جواز السفر"><input className="input" dir="ltr" value={traveler.passport} onChange={(e) => setTraveler({ ...traveler, passport: e.target.value })} /></Field>
               <Field label="صورة جواز السفر (اختياري)"><input type="file" accept="image/*" onChange={onTravPassport} className="input" /></Field>
             </div>
-            <Field label="كود المسافر (TRV-) — اختياري للربط بحسابه"><input className="input" dir="ltr" value={traveler.traveler_code} onChange={(e) => setTraveler({ ...traveler, traveler_code: e.target.value.toUpperCase() })} /></Field>
+            <Field label="كود حساب المسافر (TRV-) — اكتبه ثم اضغط جلب البيانات">
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <input className="input" dir="ltr" placeholder="TRV-XXXXXXXX" value={traveler.traveler_code} onChange={(e) => setTraveler({ ...traveler, traveler_code: e.target.value.toUpperCase() })} />
+                <button type="button" className="btn sm" onClick={lookupTraveler}>جلب البيانات</button>
+              </div>
+            </Field>
             <div className="row">
               <WilayaCommune wilaya={traveler.wilaya} commune={traveler.commune} onWilaya={(v) => setTraveler((c) => ({ ...c, wilaya: v, commune: '' }))} onCommune={(v) => setTraveler((c) => ({ ...c, commune: v }))} />
               <Field label="الحي"><input className="input" value={traveler.neighborhood} onChange={(e) => setTraveler({ ...traveler, neighborhood: e.target.value })} /></Field>

@@ -45,6 +45,15 @@ router.get('/travelers', async (req, res) => {
   res.json({ travelers: rows })
 })
 
+router.get('/traveler-lookup', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const code = String(req.query.code || '').toUpperCase().trim()
+  if (!code) return res.status(400).json({ error: 'أدخل كود المسافر' })
+  const u = await db.prepare("SELECT * FROM users WHERE member_code=? AND role='traveler'").get(code)
+  if (!u) return res.status(404).json({ error: 'لا يوجد مسافر بهذا الكود' })
+  res.json({ traveler: { name: u.name, phone_china: u.phone_china, phone_algeria: u.phone_algeria, passport: u.passport, wilaya: u.wilaya, commune: u.commune, neighborhood: u.neighborhood, member_code: u.member_code } })
+})
+
 router.post('/travelers', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const { name, phone_china, phone_algeria, passport, passport_photo, wilaya, commune, neighborhood, traveler_code } = req.body
