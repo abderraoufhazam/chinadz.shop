@@ -155,7 +155,7 @@ export default function ChinaOffice() {
   const filteredClients = clients.filter((c) => match([c.name, c.phone, c.code, c.national_id]))
   const filteredTravelers = travelers.filter((t) => match([t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune]))
 
-  const groupOf = (s) => (s.status === 'delivered' ? 'done' : ['assigned', 'in_transit', 'arrived'].includes(s.status) ? 'transit' : 'office')
+  const groupOf = (s) => (s.status === 'delivered' ? 'done' : (s.allocations || []).length ? 'transit' : 'office')
   const goodsCounts = { all: filteredGoods.length, office: 0, transit: 0, done: 0 }
   for (const s of filteredGoods) goodsCounts[groupOf(s)]++
   const goodsShown = goodsFilter === 'all' ? filteredGoods : filteredGoods.filter((s) => groupOf(s) === goodsFilter)
