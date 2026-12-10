@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext'
 import { Badge, Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
+import ShipmentTracking from '../components/ShipmentTracking'
 import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
@@ -573,7 +574,7 @@ export default function ChinaOffice() {
         </Modal>
       )}
 
-      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
+      {trackFor && <ShipmentTracking shipment={trackFor} onClose={() => setTrackFor(null)} />}
       {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
       {detailsFor && (
         <ShipmentDetails

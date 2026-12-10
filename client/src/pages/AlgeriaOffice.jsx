@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import api from '../api'
 import { Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
-import StageTracker from '../components/StageTracker'
+import ShipmentTracking from '../components/ShipmentTracking'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
 import { usePrices } from '../PriceContext'
@@ -102,7 +102,7 @@ export default function AlgeriaOffice() {
         </Modal>
       )}
 
-      {trackFor && <StageTracker shipment={trackFor} onClose={() => setTrackFor(null)} onChanged={load} readOnly />}
+      {trackFor && <ShipmentTracking shipment={trackFor} onClose={() => setTrackFor(null)} />}
       {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
       {detailsFor && (
         <ShipmentDetails
