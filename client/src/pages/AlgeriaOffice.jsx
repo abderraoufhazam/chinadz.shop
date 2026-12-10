@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
-import { Card, Empty, ErrorBox, Field, Modal, SuccessBox, fmt } from '../components/ui'
+import { Card, Empty, ErrorBox, Field, Menu, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
 import ShipmentTracking from '../components/ShipmentTracking'
 import Invoice from '../components/Invoice'
@@ -9,6 +9,7 @@ import { usePrices } from '../PriceContext'
 
 export default function AlgeriaOffice() {
   const { showPrices } = usePrices()
+  const [tab, setTab] = useState('dash')
   const [list, setList] = useState([])
   const [travelers, setTravelers] = useState([])
   const [err, setErr] = useState('')
@@ -41,50 +42,84 @@ export default function AlgeriaOffice() {
 
   const actions = (s) => (
     <>
-      <button className="btn sm" onClick={() => setTrackFor(s)}>تتبع</button>
-      {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>تم توصيل</button>}
-      {s.status === 'arrived' && (
-        <>
-          {s.traveler_total > 0 && !s.paid_traveler && <button className="btn sm" onClick={() => payTraveler(s.id)}>دفع أجرة المسافر</button>}
-          <button className="btn sm" onClick={() => setDamageFor(s)}>تعويض</button>
-          <button className="btn sm green" onClick={() => deliver(s.id)}>تسليم للزبون</button>
-        </>
-      )}
-      {s.status === 'delivered' && (
-        <span className="small muted">{s.paid_traveler ? '✓ المسافر' : ''} {s.paid_client ? '✓ الزبون' : ''}{s.damaged_pieces ? ` • تعويض: ${fmt(s.damage_total)}` : ''}</span>
-      )}
+      <button className="btn sm" onClick={() => setTrackFor(s)}>🛰 تتبع</button>
+      <Menu items={[
+        { icon: '👁', label: 'التفاصيل', onClick: () => setDetailsFor(s) },
+        ...((s.status === 'assigned' || s.status === 'in_transit') ? [{ icon: '📥', label: 'تم التوصيل', onClick: () => confirmArrival(s.id) }] : []),
+        ...(s.status === 'arrived' && s.traveler_total > 0 && !s.paid_traveler ? [{ icon: '💵', label: 'دفع أجرة المسافر', onClick: () => payTraveler(s.id) }] : []),
+        ...(s.status === 'arrived' ? [{ icon: '⚠️', label: 'تعويض', onClick: () => setDamageFor(s) }] : []),
+        ...(s.status === 'arrived' ? [{ icon: '✅', label: 'تسليم للزبون', onClick: () => deliver(s.id) }] : []),
+        ...((s.client_total_final > 0 || s.client_total > 0) ? [{ icon: '🧾', label: 'فاتورة الزبون', onClick: () => setInvoiceFor({ s, type: 'client' }) }] : []),
+        ...(s.traveler_total > 0 ? [{ icon: '🧾', label: 'فاتورة المسافر', onClick: () => setInvoiceFor({ s, type: 'traveler' }) }] : [])
+      ]} />
     </>
   )
 
   return (
     <>
-      <div className="between mb"><h1>مكتب الجزائر</h1></div>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
+      <div className="office-layout">
+        <aside className="sidebar">
+          <div className="side-title"><span>🏢</span> مكتب الجزائر</div>
+          <button className={`side-item ${tab === 'dash' ? 'active' : ''}`} onClick={() => setTab('dash')}><span className="ico">📊</span> اللوحة</button>
+          <button className={`side-item ${tab === 'arriving' ? 'active' : ''}`} onClick={() => setTab('arriving')}><span className="ico">📥</span> شحنات قادمة <span className="cnt">{arriving.length}</span></button>
+          <button className={`side-item ${tab === 'done' ? 'active' : ''}`} onClick={() => setTab('done')}><span className="ico">✅</span> أرشيف التسليم <span className="cnt">{done.length}</span></button>
+          <button className={`side-item ${tab === 'travelers' ? 'active' : ''}`} onClick={() => setTab('travelers')}><span className="ico">🧳</span> المسافرون <span className="cnt">{travelers.length}</span></button>
+        </aside>
 
-      <Card>
-        <h2>شحنات قادمة ({arriving.length})</h2>
-        {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
-      </Card>
+        <main className="content">
+          {tab === 'dash' && (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1>لوحة المكتب</h1>
+                  <div className="page-sub">نظرة عامة على شحنات مكتب الجزائر</div>
+                </div>
+              </div>
+              <div className="stats-row">
+                <div className="stat-box blue"><div className="stat-ico">📥</div><div><span className="stat-num">{arriving.length}</span><span className="stat-lbl">شحنات قادمة</span></div></div>
+                <div className="stat-box green"><div className="stat-ico">✅</div><div><span className="stat-num">{done.length}</span><span className="stat-lbl">مسلّمة</span></div></div>
+                <div className="stat-box amber"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
+              </div>
+              <h2 className="section-title">🕒 أحدث الشحنات القادمة</h2>
+              <Card>
+                {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving.slice(0, 6)} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+              </Card>
+            </>
+          )}
 
-      <Card style={{ marginTop: '0.8rem' }}>
-        <h2>أرشيف التسليم ({done.length})</h2>
-        {done.length === 0 ? <Empty text="لا شيء بعد" /> : <ShipmentTable rows={done} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
-      </Card>
+          {tab === 'arriving' && (
+            <Card>
+              <h2>شحنات قادمة ({arriving.length})</h2>
+              {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+            </Card>
+          )}
 
-      <Card style={{ marginTop: '0.8rem' }}>
-        <h2>المسافرون ({travelers.length})</h2>
-        {travelers.length === 0 ? <Empty text="لا مسافرين بعد" /> : (
-          <div className="table-wrap"><table>
-            <thead><tr><th>الاسم</th><th>هاتف الصين</th><th>هاتف الجزائر</th><th>الجواز</th><th>الولاية</th><th>البلدية</th></tr></thead>
-            <tbody>
-              {travelers.map((t) => (
-                <tr key={t.id}><td><b>{t.name}</b></td><td dir="ltr">{t.phone_china || '—'}</td><td dir="ltr">{t.phone_algeria || '—'}</td><td dir="ltr">{t.passport || '—'}</td><td>{t.wilaya || '—'}</td><td>{t.commune || '—'}</td></tr>
-              ))}
-            </tbody>
-          </table></div>
-        )}
-      </Card>
+          {tab === 'done' && (
+            <Card>
+              <h2>أرشيف التسليم ({done.length})</h2>
+              {done.length === 0 ? <Empty text="لا شيء بعد" /> : <ShipmentTable rows={done} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+            </Card>
+          )}
+
+          {tab === 'travelers' && (
+            <Card>
+              <h2>المسافرون ({travelers.length})</h2>
+              {travelers.length === 0 ? <Empty text="لا مسافرين بعد" /> : (
+                <div className="table-wrap"><table>
+                  <thead><tr><th>الاسم</th><th>هاتف الصين</th><th>هاتف الجزائر</th><th>الجواز</th><th>الولاية</th><th>البلدية</th></tr></thead>
+                  <tbody>
+                    {travelers.map((t) => (
+                      <tr key={t.id}><td><b>{t.name}</b></td><td dir="ltr">{t.phone_china || '—'}</td><td dir="ltr">{t.phone_algeria || '—'}</td><td dir="ltr">{t.passport || '—'}</td><td>{t.wilaya || '—'}</td><td>{t.commune || '—'}</td></tr>
+                    ))}
+                  </tbody>
+                </table></div>
+              )}
+            </Card>
+          )}
+        </main>
+      </div>
 
       {damageFor && (
         <Modal title={`تعويض — ${damageFor.code}`} onClose={() => setDamageFor(null)}>
