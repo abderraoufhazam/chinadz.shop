@@ -7,6 +7,7 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
   const [form, setForm] = useState({ traveler_id: '', pieces: '', mode: 'per_piece', rate: '' })
   const [editId, setEditId] = useState(null)
   const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
 
   const total = Number(shipment.pieces) || 0
   const allocated = list.reduce((s, a) => s + (Number(a.pieces) || 0), 0)
@@ -25,9 +26,11 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
       if (editId) {
         const r = await api.put(`/shipments/${shipment.id}/allocations/${editId}`, payload)
         setList(list.map((a) => (a.id === editId ? { ...a, ...r.data.allocation } : a)))
+        setMsg('تم حفظ التعديل')
       } else {
         const r = await api.post(`/shipments/${shipment.id}/allocations`, payload)
         setList([...list, r.data.allocation])
+        setMsg(`تمت إضافة الحصة — الكود: ${r.data.allocation.code} (أعطه للمسافر)`)
       }
       reset()
       if (onSaved) onSaved()
@@ -45,6 +48,7 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
   return (
     <Modal title={`توزيع السلعة — ${shipment.code}`} onClose={onClose} wide>
       <ErrorBox>{err}</ErrorBox>
+      {msg && <div className="success-box" style={{ marginBottom: '0.6rem' }}>{msg}</div>}
       <div className="alloc-summary">
         <div><span>الإجمالي</span><b>{total}</b></div>
         <div><span>الموزّع</span><b>{allocated}</b></div>
@@ -53,11 +57,12 @@ export default function Allocations({ shipment, travelers, onClose, onSaved }) {
 
       {list.length > 0 && (
         <div className="table-wrap" style={{ marginBottom: '0.8rem' }}><table>
-          <thead><tr><th>المسافر</th><th>القطع</th><th>التسعير</th><th>السعر</th><th>الإجمالي</th><th></th></tr></thead>
+          <thead><tr><th>المسافر</th><th>الكود</th><th>القطع</th><th>التسعير</th><th>السعر</th><th>الإجمالي</th><th></th></tr></thead>
           <tbody>
             {list.map((a) => (
               <tr key={a.id}>
                 <td><b>{a.traveler_name}</b></td>
+                <td>{a.code ? <span className="code-chip" dir="ltr">{a.code}</span> : '—'}</td>
                 <td>{a.pieces}</td>
                 <td>{a.mode === 'per_kg' ? 'بالكلغ' : 'بالقطعة'}</td>
                 <td>{fmt(a.rate)}</td>
