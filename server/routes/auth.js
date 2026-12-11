@@ -9,14 +9,20 @@ import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 const router = Router()
 const JWT_SECRET = process.env.JWT_SECRET || 'chinadz-dev-secret-change-me'
 
-// ===== حماية من المحاولات المتكررة (في الذاكرة) =====
-const attempts = new Map()
-const limit = (key, max = 10, windowMs = 10 * 60 * 1000) => {
-  const now = Date.now()
-  const arr = (attempts.get(key) || []).filter((t) => now - t < windowMs)
-  if (arr.length >= max) return true
-  arr.push(now)
-  attempts.set(key, arr)
+// ===== حماية من المحاولات المتكررة (على قاعدة البيانات — تعمل عبر كل النسخ) =====
+async function tooMany(key, max = 12, windowMs = 10 * 60 * 1000) {
+  const row = await db.prepare('SELECT * FROM rate_limits WHERE key=?').get(key)
+  if (!row) {
+    await db.prepare('INSERT INTO rate_limits (key, count, first_at) VALUES (?,1,now()) ON CONFLICT (key) DO UPDATE SET count=rate_limits.count+1').run(key)
+    return false
+  }
+  const age = Date.now() - new Date(row.first_at).getTime()
+  if (age > windowMs) {
+    await db.prepare('UPDATE rate_limits SET count=1, first_at=now() WHERE key=?').run(key)
+    return false
+  }
+  if (Number(row.count) >= max) return true
+  await db.prepare('UPDATE rate_limits SET count=count+1 WHERE key=?').run(key)
   return false
 }
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim()
@@ -143,7 +149,7 @@ router.post('/register-google', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const ip = clientIp(req)
-    if (limit(`login:${ip}`, 12, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
+    if (await tooMany(`login:${ip}`, 12, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
     const identifier = String((req.body.phone ?? req.body.email ?? req.body.username) || '').trim()
     const secretInput = identifier.toLowerCase()
     const adminSecret = String(process.env.ADMIN_SECRET || 'mepirf').toLowerCase()
@@ -245,7 +251,7 @@ router.get('/google/callback', async (req, res) => {
 
 // ===== التفعيل =====
 router.post('/activate', requireAuth, async (req, res) => {
-  if (limit(`activate:${req.user.id}`, 10, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر قليلًا' })
+  if (await tooMany(`activate:${req.user.id}`, 10, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر قليلًا' })
   if (req.user.role !== 'manager' && req.user.role !== 'staff') return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(req.user.office_id)
   if (!office) return res.status(404).json({ error: 'المكتب غير موجود' })
