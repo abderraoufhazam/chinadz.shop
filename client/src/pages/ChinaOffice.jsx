@@ -246,6 +246,29 @@ export default function ChinaOffice() {
                 <button className="dash-action" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}><span className="ico">🧳</span>إضافة مسافر</button>
                 <button className="dash-action" onClick={downloadSummary}><span className="ico">⬇</span>تحميل الملخص</button>
               </div>
+              <h2 className="section-title">📖 طريقة الاستخدام (4 خطوات)</h2>
+              <div className="steps">
+                <button className="step" onClick={() => setTab('clients')}>
+                  <span className="step-num">1</span>
+                  <span className="step-title">أضف الزبائن</span>
+                  <span className="step-desc">سجّل زبائنك: الاسم والهاتف وبطاقة التعريف والولاية والبلدية.</span>
+                </button>
+                <button className="step" onClick={() => setTab('goods')}>
+                  <span className="step-num">2</span>
+                  <span className="step-title">أضف السلع</span>
+                  <span className="step-desc">سجّل سلعة كل زبون: القطع والوزن وسعر البيع وسعر القطعة الأصلي.</span>
+                </button>
+                <button className="step" onClick={() => setTab('goods')}>
+                  <span className="step-num">3</span>
+                  <span className="step-title">وزّع على المسافرين</span>
+                  <span className="step-desc">من قائمة ⋮ اضغط «توزيع» — أعطِ حصصًا لمسافرين بأسعار مختلفة.</span>
+                </button>
+                <button className="step" onClick={() => setTab('algeria')}>
+                  <span className="step-num">4</span>
+                  <span className="step-title">المكتب الجزائري</span>
+                  <span className="step-desc">أنشئ حسابًا للمكتب الجزائري الذي يستلم السلع، واختره عند التوزيع.</span>
+                </button>
+              </div>
               <h2 className="section-title">🕒 أحدث السلع</h2>
               <Card>
                 {list.length === 0 ? <Empty text="لا سلع بعد — ابدأ بإضافة أول سلعة" /> : <ShipmentTable rows={list.slice(0, 6)} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
@@ -262,6 +285,7 @@ export default function ChinaOffice() {
                 onChange={(e) => setSearch(e.target.value)}
               />
               {tab === 'goods' && <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>}
+              {search && <button className="btn sm ghost-icon" onClick={() => setSearch('')} title="مسح البحث">✕</button>}
             </div>
           )}
 

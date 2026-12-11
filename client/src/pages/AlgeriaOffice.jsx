@@ -82,6 +82,29 @@ export default function AlgeriaOffice() {
                 <div className="stat-box green"><div className="stat-ico">✅</div><div><span className="stat-num">{done.length}</span><span className="stat-lbl">مسلّمة</span></div></div>
                 <div className="stat-box amber"><div className="stat-ico">🧳</div><div><span className="stat-num">{travelers.length}</span><span className="stat-lbl">المسافرون</span></div></div>
               </div>
+              <h2 className="section-title">📖 طريقة الاستخدام (4 خطوات)</h2>
+              <div className="steps">
+                <button className="step" onClick={() => setTab('arriving')}>
+                  <span className="step-num">1</span>
+                  <span className="step-title">شاهد القادمة</span>
+                  <span className="step-desc">الشحنات الموجّهة إليك تظهر في «شحنات قادمة» مع حصص المسافرين.</span>
+                </button>
+                <button className="step" onClick={() => setTab('arriving')}>
+                  <span className="step-num">2</span>
+                  <span className="step-title">أكّد الاستلام</span>
+                  <span className="step-desc">عند وصول المسافر اضغط «تم التوصيل» من قائمة ⋮.</span>
+                </button>
+                <button className="step" onClick={() => setTab('arriving')}>
+                  <span className="step-num">3</span>
+                  <span className="step-title">ادفع وعوّض</span>
+                  <span className="step-desc">ادفع أجرة المسافر أو سجّل التعويض عند إتلاف قطع.</span>
+                </button>
+                <button className="step" onClick={() => setTab('done')}>
+                  <span className="step-num">4</span>
+                  <span className="step-title">سلّم للزبون</span>
+                  <span className="step-desc">«تسليم للزبون» يكمل العمل وينقله إلى الأرشيف.</span>
+                </button>
+              </div>
               <h2 className="section-title">🕒 أحدث الشحنات القادمة</h2>
               <Card>
                 {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving.slice(0, 6)} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}

@@ -74,6 +74,30 @@ export default function TravelerHome() {
                 <button className="dash-action" onClick={() => setTab('link')}><span className="ico">🔗</span>ربط بكودك</button>
                 <button className="dash-action" onClick={() => setTab('shipments')}><span className="ico">📦</span>حصصي</button>
               </div>
+
+              <h2 className="section-title">📖 طريقة الاستخدام (4 خطوات)</h2>
+              <div className="steps">
+                <button className="step" onClick={() => setTab('link')}>
+                  <span className="step-num">1</span>
+                  <span className="step-title">أرسل كودك</span>
+                  <span className="step-desc">انسخ كودك (TRV-) من الأعلى وأرسله لمكتب الصين.</span>
+                </button>
+                <button className="step" onClick={() => setTab('link')}>
+                  <span className="step-num">2</span>
+                  <span className="step-title">اربط حصتك</span>
+                  <span className="step-desc">أدخل كود الحصة (TR-) الذي أعطاك إياه المكتب.</span>
+                </button>
+                <button className="step" onClick={() => setTab('shipments')}>
+                  <span className="step-num">3</span>
+                  <span className="step-title">شاهد حصتك</span>
+                  <span className="step-desc">كميتك وأجرتك وسعر القطعة تظهر في «حصصي».</span>
+                </button>
+                <button className="step" onClick={() => setTab('shipments')}>
+                  <span className="step-num">4</span>
+                  <span className="step-title">حدّث التتبع</span>
+                  <span className="step-desc">اضغط «تتبع» وحدّث مراحل رحلتك مرحلة بمرحلة.</span>
+                </button>
+              </div>
             </>
           )}
 
