@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Modal, fmt, fmtDate, statusColor } from './ui'
+import { Badge, Modal, fmt, fmtDate, statusColor, imgSrc } from './ui'
 import { usePrices } from '../PriceContext'
 import StageTracker from './StageTracker'
 
@@ -100,7 +100,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
       {Array.isArray(s.photos) && s.photos.length > 0 && (
         <div className="detail-box mt">
           <h3 className="detail-title">صور السلعة</h3>
-          <div className="photos">{s.photos.map((p, i) => <img key={i} src={String(p).startsWith('data:') ? p : `/uploads/${p}`} alt="" />)}</div>
+          <div className="photos">{s.photos.map((p, i) => <img key={i} src={imgSrc(p)} alt="" />)}</div>
         </div>
       )}
 

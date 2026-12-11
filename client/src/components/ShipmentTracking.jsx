@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
-import { Modal, fmt } from './ui'
+import { Modal, fmt, imgSrc } from './ui'
 
 function fmtTime(iso) {
   if (!iso) return ''
@@ -50,7 +50,7 @@ export default function ShipmentTracking({ shipment, onClose }) {
                       <div className="stage-content">
                         <div className="stage-label">{st.label}</div>
                         {st.status === 'done' && st.done_at && <div className="stage-time">{fmtTime(st.done_at)}</div>}
-                        {st.status === 'done' && st.photo && <img className="stage-photo" src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt="" />}
+                        {st.status === 'done' && st.photo && <img className="stage-photo" src={imgSrc(st.photo)} alt="" />}
                       </div>
                     </div>
                   ))}

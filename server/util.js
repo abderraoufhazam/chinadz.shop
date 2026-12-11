@@ -93,13 +93,29 @@ export const PART_ROLES = {
   admin: 'إدارة المنصة'
 }
 
-// على Vercel لا يوجد قرص قابل للكتابة، لذا نخزّن الصور كـ base64 (data URL) داخل قاعدة البيانات
-export function saveImage(dataUrl) {
+// تخزين الصور: إن توفرت مفاتيح Supabase Storage نرفع الصورة إليها ونرجع الرابط العام،
+// وإلا (كما الآن) نرجع الصورة base64 لتُخزَّن داخل قاعدة البيانات
+export async function saveImage(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string') return null
-  const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/)
+  if (dataUrl.startsWith('http')) return dataUrl
+  const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp|gif));base64,(.+)$/)
   if (!m) return dataUrl
   const buf = Buffer.from(m[3], 'base64')
   if (buf.length > 8 * 1024 * 1024) throw new Error('حجم الصورة كبير جدًا (الحد 8 ميغا)')
+  const supabaseUrl = process.env.SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SERVICE_KEY
+  if (supabaseUrl && serviceKey) {
+    const ext = m[2] === 'jpeg' ? 'jpg' : m[2]
+    const name = `${crypto.randomUUID()}.${ext}`
+    try {
+      const r = await fetch(`${supabaseUrl}/storage/v1/object/photos/${name}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${serviceKey}`, 'Content-Type': m[1] },
+        body: buf
+      })
+      if (r.ok) return `${supabaseUrl}/storage/v1/object/public/photos/${name}`
+    } catch {}
+  }
   return dataUrl
 }
 

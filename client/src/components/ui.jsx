@@ -12,6 +12,13 @@ export const ROLE_LABELS = {
 
 export const fmt = (n) => `${new Intl.NumberFormat('ar-DZ').format(Math.round(Number(n) || 0))} دج`
 
+export const imgSrc = (p) => {
+  if (!p) return ''
+  const s = String(p)
+  if (s.startsWith('data:') || s.startsWith('http')) return s
+  return `/uploads/${s}`
+}
+
 export const fmtDate = (s) => {
   if (!s) return '—'
   const d = new Date(String(s).replace(' ', 'T'))

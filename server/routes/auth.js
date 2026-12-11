@@ -117,7 +117,7 @@ router.post('/register-google', async (req, res) => {
     if (!name || !office_name) return res.status(400).json({ error: 'املأ كل الحقول' })
     const officeId = uid()
     let logoData = null
-    if (logo) { try { logoData = saveImage(String(logo)) } catch {} }
+    if (logo) { try { logoData = await saveImage(String(logo)) } catch {} }
     await db.prepare('INSERT INTO offices (id, name, phone, algeria_phone, wilaya, commune, logo, status) VALUES (?,?,?,?,?,?,?,?)')
       .run(officeId, office_name, cz || null, dz || null, wilaya || null, commune || null, logoData, 'pending')
     await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')

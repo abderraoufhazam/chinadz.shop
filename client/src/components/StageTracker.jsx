@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import api from '../api'
-import { Badge, ErrorBox, Modal, SuccessBox } from './ui'
+import { Badge, ErrorBox, Modal, SuccessBox, imgSrc } from './ui'
 
 const DIFF = { very_easy: 'سهل جدًا', easy: 'سهل', medium: 'متوسط', somewhat_hard: 'صعيب نوعًا ما', hard: 'صعب' }
 const DIFF_COLOR = { very_easy: 'green', easy: 'green', medium: 'amber', somewhat_hard: 'red', hard: 'red' }
@@ -32,7 +32,7 @@ function StageItem({ st, isCurrent, readOnly, onConfirm, onUndo }) {
           {isCurrent && !done && <Badge color="blue">المرحلة الحالية</Badge>}
         </div>
         {done && st.done_at && <div className="stage-time">✓ {fmtTime(st.done_at)}</div>}
-        {done && st.photo && <img className="stage-photo" src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt={st.label} />}
+        {done && st.photo && <img className="stage-photo" src={imgSrc(st.photo)} alt={st.label} />}
 
         {!readOnly && !done && (
           <div className="stage-edit">

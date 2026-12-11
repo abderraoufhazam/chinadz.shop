@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import api from '../api'
-import { Card, Empty } from '../components/ui'
+import { Card, Empty, imgSrc } from '../components/ui'
 
 const DIFF = { very_easy: 'سهل جدًا', easy: 'سهل', medium: 'متوسط', somewhat_hard: 'صعيب نوعًا ما', hard: 'صعب' }
 const DIFF_COLOR = { very_easy: 'green', easy: 'green', medium: 'amber', somewhat_hard: 'red', hard: 'red' }
@@ -47,7 +47,7 @@ export default function Track() {
                         <div><span className={`badge ${DIFF_COLOR[st.airport_difficulty] || 'gray'}`}>حالة المطار: {DIFF[st.airport_difficulty]}</span></div>
                       )}
                       {done && st.done_at && <div className="when">{fmtTime(st.done_at)}</div>}
-                      {done && st.photo && <img src={String(st.photo).startsWith('data:') ? st.photo : `/uploads/${st.photo}`} alt={st.label} style={{ maxWidth: '100%', borderRadius: 8, marginTop: 6, display: 'block' }} />}
+                      {done && st.photo && <img src={imgSrc(st.photo)} alt={st.label} style={{ maxWidth: '100%', borderRadius: 8, marginTop: 6, display: 'block' }} />}
                     </div>
                   </li>
                 )

@@ -202,7 +202,7 @@ router.post('/', async (req, res) => {
   const final = round2(client_total + fees)
   const id = uid()
   const code = makeCode()
-  const photos = (Array.isArray(b.photos) ? b.photos : []).map((p) => { try { return saveImage(p) } catch { return null } }).filter(Boolean)
+  const photos = (await Promise.all((Array.isArray(b.photos) ? b.photos : []).map(async (p) => { try { return await saveImage(p) } catch { return null } }))).filter(Boolean)
   await db.prepare(
     `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
@@ -301,7 +301,7 @@ router.post('/:id/handover', async (req, res) => {
   if (mode === 'per_kg' && s.weight_kg) total = s.weight_kg * rate
   else if (mode === 'per_piece' && s.pieces) total = s.pieces * rate
   let passportPhoto = null
-  if (b.traveler_passport_photo) { try { passportPhoto = saveImage(b.traveler_passport_photo) } catch {} }
+  if (b.traveler_passport_photo) { try { passportPhoto = await saveImage(b.traveler_passport_photo) } catch {} }
   const travelerCode = makeCode('TR')
   await db.prepare(
     `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_departure_date=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, status='assigned', updated_at=now() WHERE id=?`
@@ -339,7 +339,7 @@ router.post('/:id/stage', async (req, res) => {
   const done = status === 'done'
   const existing = await db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=? AND stage=?').get(s.id, stage)
   let savedPhoto = null
-  if (photo) { try { savedPhoto = saveImage(photo) } catch {} }
+  if (photo) { try { savedPhoto = await saveImage(photo) } catch {} }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
   const finalDifficulty = stage === 'algeria_airport' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null
@@ -561,7 +561,7 @@ router.post('/:id/allocations/:aid/stage', async (req, res) => {
   const done = status === 'done'
   const existing = await db.prepare('SELECT * FROM allocation_stages WHERE allocation_id=? AND stage=?').get(a.id, stage)
   let savedPhoto = null
-  if (photo) { try { savedPhoto = saveImage(photo) } catch {} }
+  if (photo) { try { savedPhoto = await saveImage(photo) } catch {} }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
   const finalDifficulty = stage === 'algeria_airport' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null

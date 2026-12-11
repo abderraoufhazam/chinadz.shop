@@ -74,7 +74,7 @@ router.post('/travelers', async (req, res) => {
   }
   if (!name) return res.status(400).json({ error: 'أدخل كود المسافر (TRV-) لإضافته' })
   let photo = null
-  if (passport_photo) { try { photo = saveImage(passport_photo) } catch {} }
+  if (passport_photo) { try { photo = await saveImage(passport_photo) } catch {} }
   const id = uid()
   await db.prepare('INSERT INTO travelers (id, office_id, name, phone_china, phone_algeria, passport, passport_photo, wilaya, commune, neighborhood, traveler_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, req.user.office_id, name, phone_china || null, phone_algeria || null, passport || null, photo, wilaya || null, commune || null, neighborhood || null, traveler_user_id)
@@ -156,7 +156,7 @@ router.put('/travelers/:id', async (req, res) => {
   const ex = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!ex) return res.status(404).json({ error: 'المسافر غير موجود' })
   let photo = null
-  if (passport_photo) { try { photo = saveImage(passport_photo) } catch {} }
+  if (passport_photo) { try { photo = await saveImage(passport_photo) } catch {} }
   await db.prepare('UPDATE travelers SET name=?, phone_china=?, phone_algeria=?, passport=?, passport_photo=?, wilaya=?, commune=?, neighborhood=? WHERE id=? AND office_id=?')
     .run(name, phone_china || null, phone_algeria || null, passport || null, photo || ex.passport_photo, wilaya || null, commune || null, neighborhood || null, req.params.id, req.user.office_id)
   res.json({ traveler: await db.prepare('SELECT * FROM travelers WHERE id=?').get(req.params.id) })
