@@ -19,6 +19,8 @@ export async function requireAuth(req, res, next) {
     const payload = jwt.verify(token, JWT_SECRET)
     const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id)
     if (!user) return res.status(401).json({ error: 'حساب غير موجود' })
+    if (user.status === 'rejected') return res.status(401).json({ error: 'تم تعطيل حسابك — راجع الإدارة' })
+    if (user.status === 'pending') return res.status(401).json({ error: 'حسابك بانتظار موافقة الإدارة' })
     req.user = user
     next()
   } catch {

@@ -13,6 +13,16 @@ const app = express()
 
 app.use(express.json({ limit: '15mb' }))
 
+// رؤوس أمان عامة
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Referrer-Policy', 'same-origin')
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+  next()
+})
+
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/directory', directoryRouter)

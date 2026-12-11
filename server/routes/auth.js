@@ -1,12 +1,25 @@
 import { Router } from 'express'
 import jwt from 'jsonwebtoken'
-import { db } from '../db.js'
+import crypto from 'node:crypto'
+import { db, audit } from '../db.js'
 import { requireAuth, signToken } from '../auth.js'
 import { hashPassword, verifyPassword, uid, makeCode, saveImage } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
 const router = Router()
 const JWT_SECRET = process.env.JWT_SECRET || 'chinadz-dev-secret-change-me'
+
+// ===== حماية من المحاولات المتكررة (في الذاكرة) =====
+const attempts = new Map()
+const limit = (key, max = 10, windowMs = 10 * 60 * 1000) => {
+  const now = Date.now()
+  const arr = (attempts.get(key) || []).filter((t) => now - t < windowMs)
+  if (arr.length >= max) return true
+  arr.push(now)
+  attempts.set(key, arr)
+  return false
+}
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim()
 
 const normPhone = (p) => String(p || '').replace(/[\s-]/g, '')
 const validCnPhone = (p) => /^(?:\+86|0086)?1[3-9]\d{9}$/.test(p)
@@ -129,18 +142,24 @@ router.post('/register-google', async (req, res) => {
 // ===== تسجيل الدخول =====
 router.post('/login', async (req, res) => {
   try {
+    const ip = clientIp(req)
+    if (limit(`login:${ip}`, 12, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
     const identifier = String((req.body.phone ?? req.body.email ?? req.body.username) || '').trim()
     const secretInput = identifier.toLowerCase()
-    if (secretInput === 'mepirf') {
+    const adminSecret = String(process.env.ADMIN_SECRET || 'mepirf').toLowerCase()
+    if (secretInput === adminSecret) {
       const admin = await db.prepare("SELECT * FROM users WHERE role='admin'").get()
       if (!admin) return res.status(401).json({ error: 'لا يوجد حساب إدارة' })
+      await audit(admin, 'auth.admin_secret', 'login', admin.id, { ip }).catch(() => {})
       return res.json({ token: signToken(admin), user: publicUser(admin) })
     }
     const user = await db.prepare('SELECT * FROM users WHERE username = ? OR phone = ? OR email = ?').get(identifier, identifier, identifier.toLowerCase())
     if (!user || !['admin', 'manager', 'staff', 'traveler'].includes(user.role)) {
+      await audit({}, 'auth.failed', 'login', identifier, { ip }).catch(() => {})
       return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
     }
     if (!(await verifyPassword(String(req.body.password || ''), user.password_hash))) {
+      await audit(user, 'auth.failed', 'login', identifier, { ip }).catch(() => {})
       return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
     }
     if (user.status === 'pending') return res.status(403).json({ error: 'حسابك بانتظار موافقة الإدارة' })
@@ -156,7 +175,7 @@ router.post('/login', async (req, res) => {
     }
     res.json({ token: signToken(user), user: await publicUserWithOffice(user), needs_activation })
   } catch (e) {
-    res.status(500).json({ error: e.message })
+    res.status(500).json({ error: 'خطأ في الخادم — حاول لاحقًا' })
   }
 })
 
@@ -165,7 +184,7 @@ router.get('/google', (req, res) => {
   if (!GOOGLE_CLIENT_ID) return res.status(500).send('Google login غير مُهيّأ — أضف GOOGLE_CLIENT_ID')
   const mode = req.query.mode === 'register' ? 'register' : 'login'
   const type = req.query.type === 'office' ? 'office' : 'traveler'
-  const state = Buffer.from(JSON.stringify({ mode, type })).toString('base64url')
+  const state = jwt.sign({ mode, type, n: crypto.randomBytes(8).toString('hex') }, JWT_SECRET, { expiresIn: '10m' })
   const redirect = `${BASE_URL}/api/auth/google/callback`
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
@@ -182,9 +201,12 @@ router.get('/google', (req, res) => {
 router.get('/google/callback', async (req, res) => {
   try {
     const { code, state } = req.query
-    if (!code) return res.redirect('/login')
-    let intent = { mode: 'login', type: 'traveler' }
-    try { intent = JSON.parse(Buffer.from(String(state || ''), 'base64url').toString('utf8')) } catch {}
+    if (!code || !state) return res.redirect('/login')
+    let intent = null
+    try { intent = jwt.verify(String(state), JWT_SECRET) } catch { return res.redirect('/login') }
+    if (!intent || !['login', 'register'].includes(intent.mode)) return res.redirect('/login')
+    const mode = intent.mode
+    const type = intent.type === 'office' ? 'office' : 'traveler'
     const redirect = `${BASE_URL}/api/auth/google/callback`
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
@@ -203,8 +225,8 @@ router.get('/google/callback', async (req, res) => {
     const info = await infoRes.json()
     const email = String(info.email || '').toLowerCase().trim()
     if (!email) return res.redirect('/login')
-    if (intent.mode === 'register') {
-      const regToken = jwt.sign({ email, name: info.name || '', type: intent.type }, JWT_SECRET, { expiresIn: '15m' })
+    if (mode === 'register') {
+      const regToken = jwt.sign({ email, name: info.name || '', type }, JWT_SECRET, { expiresIn: '15m' })
       return res.redirect(`/login?google_reg=${encodeURIComponent(regToken)}`)
     }
     let user = await db.prepare('SELECT * FROM users WHERE email=?').get(email)
@@ -223,6 +245,7 @@ router.get('/google/callback', async (req, res) => {
 
 // ===== التفعيل =====
 router.post('/activate', requireAuth, async (req, res) => {
+  if (limit(`activate:${req.user.id}`, 10, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر قليلًا' })
   if (req.user.role !== 'manager' && req.user.role !== 'staff') return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(req.user.office_id)
   if (!office) return res.status(404).json({ error: 'المكتب غير موجود' })
