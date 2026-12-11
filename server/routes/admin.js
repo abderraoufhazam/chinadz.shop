@@ -56,4 +56,17 @@ router.post('/algeria-offices/:id/reject', async (req, res) => {
   res.json({ ok: true })
 })
 
+router.get('/backup', async (req, res) => {
+  const tables = ['users', 'offices', 'shipments', 'allocations', 'clients', 'travelers', 'tracking_stages', 'allocation_stages', 'payments', 'audit_log']
+  const data = {}
+  const counts = {}
+  for (const t of tables) {
+    const rows = await db.prepare(`SELECT * FROM ${t}`).all()
+    data[t] = rows
+    counts[t] = rows.length
+  }
+  await audit(req.user, 'admin.backup', 'system', null, counts)
+  res.json({ app: 'ChinaDz', generated_at: new Date().toISOString(), tables: counts, data })
+})
+
 export default router

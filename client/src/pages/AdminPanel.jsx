@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
-import { Badge, Card, Empty, ErrorBox, Modal, Stat } from '../components/ui'
+import { Badge, Card, Empty, ErrorBox, Modal, Stat, SuccessBox } from '../components/ui'
 
 export default function AdminPanel() {
   const [ov, setOv] = useState(null)
   const [offices, setOffices] = useState([])
   const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
   const [codeModal, setCodeModal] = useState(null)
   const [ao, setAo] = useState([])
 
@@ -15,6 +16,23 @@ export default function AdminPanel() {
     api.get('/admin/algeria-offices').then((r) => setAo(r.data.offices)).catch(() => {})
   }
   useEffect(() => { load() }, [])
+
+  const downloadBackup = async () => {
+    setErr(''); setOk('')
+    try {
+      const r = await api.get('/admin/backup')
+      const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `نسخة-احتياطية-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      setTimeout(() => URL.revokeObjectURL(url), 1500)
+      setOk(`تم تنزيل النسخة الاحتياطية (${Object.keys(r.data.tables || {}).length} جداول)`)
+    } catch (e2) { setErr(e2.response?.data?.error || 'فشل التنزيل') }
+  }
 
   const generateCode = (id) => {
     setErr('')
@@ -33,8 +51,12 @@ export default function AdminPanel() {
 
   return (
     <>
-      <h1>لوحة التحكم</h1>
+      <div className="between mb">
+        <h1 style={{ margin: 0 }}>لوحة التحكم</h1>
+        <button className="btn primary" onClick={downloadBackup}>💾 نسخة احتياطية كاملة</button>
+      </div>
       <ErrorBox>{err}</ErrorBox>
+      <SuccessBox>{ok}</SuccessBox>
       {ov && (
         <div className="grid grid-4 mb">
           <Stat label="قيد الانتظار" value={ov.pending} color={ov.pending ? 'amber' : ''} />
