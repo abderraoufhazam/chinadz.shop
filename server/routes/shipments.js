@@ -381,7 +381,12 @@ router.post('/:id/deliver', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  await db.prepare('DELETE FROM shipments WHERE id=? AND office_id=?').run(req.params.id, req.user.office_id)
+  const id = req.params.id
+  await db.prepare('DELETE FROM allocation_stages WHERE allocation_id IN (SELECT id FROM allocations WHERE shipment_id=?)').run(id)
+  await db.prepare('DELETE FROM allocations WHERE shipment_id=?').run(id)
+  await db.prepare('DELETE FROM tracking_stages WHERE shipment_id=?').run(id)
+  await db.prepare('DELETE FROM payments WHERE shipment_id=?').run(id)
+  await db.prepare('DELETE FROM shipments WHERE id=? AND office_id=?').run(id, req.user.office_id)
   res.json({ ok: true })
 })
 
@@ -530,6 +535,7 @@ router.delete('/:id/allocations/:aid', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  await db.prepare('DELETE FROM allocation_stages WHERE allocation_id=?').run(req.params.aid)
   await db.prepare('DELETE FROM allocations WHERE id=? AND shipment_id=?').run(req.params.aid, s.id)
   await deriveShipmentStatus(s.id)
   res.json({ ok: true })
