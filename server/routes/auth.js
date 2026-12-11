@@ -168,6 +168,7 @@ router.post('/login', async (req, res) => {
       await audit(user, 'auth.failed', 'login', identifier, { ip }).catch(() => {})
       return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
     }
+    await db.prepare('DELETE FROM rate_limits WHERE key=?').run(`login:${ip}`).catch(() => {})
     if (user.status === 'pending') return res.status(403).json({ error: 'حسابك بانتظار موافقة الإدارة' })
     let needs_activation = false
     if (user.role === 'manager' || user.role === 'staff') {
