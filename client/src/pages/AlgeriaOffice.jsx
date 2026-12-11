@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
+import { useAuth } from '../AuthContext'
 import { Card, Empty, ErrorBox, Field, Menu, Modal, SuccessBox, fmt } from '../components/ui'
 import ShipmentTable from '../components/ShipmentTable'
 import ShipmentTracking from '../components/ShipmentTracking'
@@ -8,6 +9,7 @@ import ShipmentDetails from '../components/ShipmentDetails'
 import { usePrices } from '../PriceContext'
 
 export default function AlgeriaOffice() {
+  const { user } = useAuth()
   const { showPrices } = usePrices()
   const [tab, setTab] = useState('dash')
   const [list, setList] = useState([])
@@ -71,6 +73,12 @@ export default function AlgeriaOffice() {
           <button className={`side-item ${tab === 'arriving' ? 'active' : ''}`} onClick={() => setTab('arriving')}><span className="ico">📥</span> شحنات قادمة <span className="cnt">{arriving.length}</span></button>
           <button className={`side-item ${tab === 'done' ? 'active' : ''}`} onClick={() => setTab('done')}><span className="ico">✅</span> أرشيف التسليم <span className="cnt">{done.length}</span></button>
           <button className={`side-item ${tab === 'travelers' ? 'active' : ''}`} onClick={() => setTab('travelers')}><span className="ico">🧳</span> المسافرون <span className="cnt">{travelers.length}</span></button>
+          <div className="side-logo">
+            {user?.office?.logo
+              ? <img src={user.office.logo} alt="شعار المكتب" />
+              : <div className="side-logo-fallback">CD</div>}
+            <div className="side-logo-name">{user?.office?.name || 'ChinaDz'}</div>
+          </div>
         </aside>
 
         <main className="content">

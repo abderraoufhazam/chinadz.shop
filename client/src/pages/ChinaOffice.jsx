@@ -228,6 +228,12 @@ export default function ChinaOffice() {
           <button className={`side-item ${tab === 'travelers' ? 'active' : ''}`} onClick={() => setTab('travelers')}><span className="ico">🧳</span> المسافرون <span className="cnt">{travelers.length}</span></button>
           <button className={`side-item ${tab === 'algeria' ? 'active' : ''}`} onClick={() => setTab('algeria')}><span className="ico">🏢</span> المكتب الجزائري <span className="cnt">{algeriaOffices.length}</span></button>
           {['goods', 'clients', 'travelers'].includes(tab) && <button className="btn primary side-add" onClick={addCurrent}>＋ إضافة {addLabel}</button>}
+          <div className="side-logo">
+            {user?.office?.logo
+              ? <img src={user.office.logo} alt="شعار المكتب" />
+              : <div className="side-logo-fallback">CD</div>}
+            <div className="side-logo-name">{user?.office?.name || 'ChinaDz'}</div>
+          </div>
         </aside>
 
         <main className="content">
