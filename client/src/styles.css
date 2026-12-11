@@ -162,6 +162,8 @@ tr:last-child td { border-bottom: none; }
 .money-green { color: var(--green); font-weight: 700; margin-top: 2px; white-space: nowrap; }
 .actions-cell { white-space: nowrap; }
 .actions-cell .btn { margin: 1px; }
+.code-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+.code-actions .btn { font-size: 0.76rem; padding: 0.22rem 0.55rem; border-radius: 7px; }
 .empty { text-align: center; color: #94a3b8; padding: 2.2rem 0; }
 .empty::before { content: '📭'; display: block; font-size: 1.8rem; margin-bottom: 0.4rem; opacity: .7; }
 

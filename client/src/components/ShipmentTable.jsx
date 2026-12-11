@@ -1,7 +1,7 @@
 import { Badge, fmt, statusColor } from './ui'
 import { usePrices } from '../PriceContext'
 
-export default function ShipmentTable({ rows, actions, onRowClick }) {
+export default function ShipmentTable({ rows, actions, onRowClick, codeActions }) {
   const { showPrices } = usePrices()
   return (
     <div className="table-wrap">
@@ -27,6 +27,7 @@ export default function ShipmentTable({ rows, actions, onRowClick }) {
             >
               <td>
                 <span className="code-chip" dir="ltr">{s.code}</span>
+                {codeActions && codeActions(s)}
                 {s.traveler_code && <div className="small muted" dir="ltr" style={{ marginTop: 2 }}>{s.traveler_code}</div>}
               </td>
               <td>

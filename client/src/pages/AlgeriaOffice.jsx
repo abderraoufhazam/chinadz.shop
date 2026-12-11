@@ -45,14 +45,19 @@ export default function AlgeriaOffice() {
       <button className="btn sm" onClick={() => setTrackFor(s)}>🛰 تتبع</button>
       <Menu items={[
         { icon: '👁', label: 'التفاصيل', onClick: () => setDetailsFor(s) },
-        ...((s.status === 'assigned' || s.status === 'in_transit') ? [{ icon: '📥', label: 'تم التوصيل', onClick: () => confirmArrival(s.id) }] : []),
         ...(s.status === 'arrived' && s.traveler_total > 0 && !s.paid_traveler ? [{ icon: '💵', label: 'دفع أجرة المسافر', onClick: () => payTraveler(s.id) }] : []),
         ...(s.status === 'arrived' ? [{ icon: '⚠️', label: 'تعويض', onClick: () => setDamageFor(s) }] : []),
-        ...(s.status === 'arrived' ? [{ icon: '✅', label: 'تسليم للزبون', onClick: () => deliver(s.id) }] : []),
         ...((s.client_total_final > 0 || s.client_total > 0) ? [{ icon: '🧾', label: 'فاتورة الزبون', onClick: () => setInvoiceFor({ s, type: 'client' }) }] : []),
         ...(s.traveler_total > 0 ? [{ icon: '🧾', label: 'فاتورة المسافر', onClick: () => setInvoiceFor({ s, type: 'traveler' }) }] : [])
       ]} />
     </>
+  )
+
+  const codeActions = (s) => (
+    <div className="code-actions" onClick={(e) => e.stopPropagation()}>
+      {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>📥 تم توصيل</button>}
+      {s.status === 'arrived' && <button className="btn sm green" onClick={() => deliver(s.id)}>✅ تسليم للزبون</button>}
+    </div>
   )
 
   return (
@@ -107,7 +112,7 @@ export default function AlgeriaOffice() {
               </div>
               <h2 className="section-title">🕒 أحدث الشحنات القادمة</h2>
               <Card>
-                {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving.slice(0, 6)} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+                {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving.slice(0, 6)} actions={actions} codeActions={codeActions} onRowClick={(s) => setDetailsFor(s)} />}
               </Card>
             </>
           )}
@@ -115,14 +120,14 @@ export default function AlgeriaOffice() {
           {tab === 'arriving' && (
             <Card>
               <h2>شحنات قادمة ({arriving.length})</h2>
-              {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+              {arriving.length === 0 ? <Empty text="لا شحنات قادمة حاليًا" /> : <ShipmentTable rows={arriving} actions={actions} codeActions={codeActions} onRowClick={(s) => setDetailsFor(s)} />}
             </Card>
           )}
 
           {tab === 'done' && (
             <Card>
               <h2>أرشيف التسليم ({done.length})</h2>
-              {done.length === 0 ? <Empty text="لا شيء بعد" /> : <ShipmentTable rows={done} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+              {done.length === 0 ? <Empty text="لا شيء بعد" /> : <ShipmentTable rows={done} actions={actions} codeActions={codeActions} onRowClick={(s) => setDetailsFor(s)} />}
             </Card>
           )}
 

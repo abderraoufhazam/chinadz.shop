@@ -189,20 +189,30 @@ export default function ChinaOffice() {
     else if (tab === 'travelers') { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }
   }
 
+  const openDeliver = (s) => {
+    setDeliver({ ...EMPTY_DELIVER, algeria_office_user_id: algeriaOffices.length === 1 ? algeriaOffices[0].id : '' })
+    setDeliverFor(s)
+  }
+
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>🛰 تتبع</button>
       <Menu items={[
         { icon: '👁', label: 'التفاصيل', onClick: () => setDetailsFor(s) },
         { icon: '✏️', label: 'تعديل', onClick: () => setGoodsEdit({ id: s.id, code: s.code, description: s.description || '', pieces: s.pieces || '', weight_per_piece: s.weight_per_piece || '', client_mode: s.client_mode || 'per_piece', client_rate: s.client_rate || '', original_rate: s.original_rate || '' }) },
-        ...((Number(s.pieces) || 0) > 0 ? [{ icon: '👥', label: 'توزيع على المسافرين', onClick: () => setAllocFor(s) }] : []),
         ...((s.client_total_final > 0 || s.client_total > 0) ? [{ icon: '🧾', label: 'فاتورة الزبون', onClick: () => setInvoiceFor({ s, type: 'client' }) }] : []),
         ...(s.traveler_total > 0 ? [{ icon: '🧾', label: 'فاتورة المسافر', onClick: () => setInvoiceFor({ s, type: 'traveler' }) }] : []),
-        ...(s.status === 'received_china' ? [{ icon: '✈️', label: 'توصيل السلعة', onClick: () => setDeliverFor(s) }] : []),
         ...(s.status === 'received_china' ? [{ icon: '🗑', label: 'حذف', danger: true, onClick: () => removeShipment(s.id) }] : [])
       ]} />
       {s.status === 'assigned' && !(s.allocations || []).length && <button className="btn sm green" onClick={() => setStatus(s.id, 'in_transit')}>✈ في الطريق</button>}
     </>
+  )
+
+  const codeActions = (s) => (
+    <div className="code-actions" onClick={(e) => e.stopPropagation()}>
+      {(Number(s.pieces) || 0) > 0 && <button className="btn sm green" onClick={() => setAllocFor(s)}>👥 توزيع</button>}
+      {s.status === 'received_china' && <button className="btn sm primary" onClick={() => openDeliver(s)}>✈ توصيل السلعة</button>}
+    </div>
   )
 
   return (
@@ -271,7 +281,7 @@ export default function ChinaOffice() {
               </div>
               <h2 className="section-title">🕒 أحدث السلع</h2>
               <Card>
-                {list.length === 0 ? <Empty text="لا سلع بعد — ابدأ بإضافة أول سلعة" /> : <ShipmentTable rows={list.slice(0, 6)} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+                {list.length === 0 ? <Empty text="لا سلع بعد — ابدأ بإضافة أول سلعة" /> : <ShipmentTable rows={list.slice(0, 6)} actions={actions} codeActions={codeActions} onRowClick={(s) => setDetailsFor(s)} />}
               </Card>
             </>
           )}
@@ -299,7 +309,7 @@ export default function ChinaOffice() {
             ))}
           </div>
           <Card>
-            {goodsShown.length === 0 ? <Empty text="لا سلع في هذه الفئة" /> : <ShipmentTable rows={goodsShown} actions={actions} onRowClick={(s) => setDetailsFor(s)} />}
+            {goodsShown.length === 0 ? <Empty text="لا سلع في هذه الفئة" /> : <ShipmentTable rows={goodsShown} actions={actions} codeActions={codeActions} onRowClick={(s) => setDetailsFor(s)} />}
           </Card>
         </>
       )}
@@ -576,6 +586,8 @@ export default function ChinaOffice() {
                 <option value="">اختر المكتب الجزائري…</option>
                 {algeriaOffices.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
+              {algeriaOffices.length === 1 && <div className="small muted">✓ مكتب واحد — تم اختياره تلقائيًا</div>}
+              {algeriaOffices.length === 0 && <div className="small muted">لا توجد مكاتب جزائرية بعد</div>}
             </Field>
             <div className="row">
               <Field label="التسعير">
