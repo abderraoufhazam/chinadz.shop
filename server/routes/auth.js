@@ -287,4 +287,27 @@ router.post('/change-password', requireAuth, async (req, res) => {
   res.json({ ok: true })
 })
 
+// ===== تغيير رقم الهاتف =====
+router.post('/change-phone', requireAuth, async (req, res) => {
+  const oldP = normPhone(req.body.old_phone)
+  const newP = normPhone(req.body.new_phone)
+  if (!oldP || !newP) return res.status(400).json({ error: 'أدخل الرقم القديم والجديد' })
+  const curCn = normPhone(req.user.phone_china)
+  const curDz = normPhone(req.user.phone_algeria)
+  const curMain = normPhone(req.user.phone)
+  let field = null
+  if (curCn && oldP === curCn) field = 'phone_china'
+  else if (curDz && oldP === curDz) field = 'phone_algeria'
+  else if (curMain && oldP === curMain) field = 'phone'
+  if (!field) return res.status(400).json({ error: 'الرقم القديم غير مطابق لأرقامك الحالية' })
+  if (field === 'phone_china' && !validCnPhone(newP)) return res.status(400).json({ error: 'رقم الصين غير صحيح (مثال: 13812345678)' })
+  if (field === 'phone_algeria' && !validDzPhone(newP)) return res.status(400).json({ error: 'رقم الجزائر غير صحيح (مثال: 0551234567)' })
+  if (field === 'phone' && !validCnPhone(newP) && !validDzPhone(newP)) return res.status(400).json({ error: 'رقم غير صحيح' })
+  const dup = await db.prepare('SELECT * FROM users WHERE (phone=? OR phone_china=? OR phone_algeria=?) AND id<>?').get(newP, newP, newP, req.user.id)
+  if (dup) return res.status(409).json({ error: 'هذا الرقم مسجّل لحساب آخر' })
+  await db.prepare(`UPDATE users SET ${field}=? WHERE id=?`).run(newP, req.user.id)
+  await audit(req.user, 'auth.phone_change', 'user', req.user.id, { field }).catch(() => {})
+  res.json({ ok: true })
+})
+
 export default router

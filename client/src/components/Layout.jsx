@@ -48,7 +48,7 @@ export default function Layout() {
             <div style={{ fontWeight: 700 }}>{user?.name}</div>
             <span className="role-tag">{roleTag}</span>
           </div>
-          {isOffice && canChina && <button className="btn ghost sm" onClick={() => setShowSettings(true)} title="الإعدادات">⚙️</button>}
+          {((isOffice && canChina) || isTraveler) && <button className="btn ghost sm" onClick={() => setShowSettings(true)} title="الإعدادات">⚙️</button>}
           <button className="btn sm logout-btn" onClick={logout} title="تسجيل الخروج">🚪 تسجيل الخروج</button>
         </div>
       </div>

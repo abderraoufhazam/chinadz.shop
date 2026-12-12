@@ -6,10 +6,17 @@ import { buildSummaryHtml, downloadFile } from '../report'
 
 export default function Settings({ onClose }) {
   const { user, setUser } = useAuth()
+  const isOffice = user?.role === 'manager' || user?.role === 'staff'
+  const canChina = ['china', 'all'].includes(user?.branch)
+  const isChinaOffice = isOffice && canChina
+  const isTraveler = user?.role === 'traveler'
+
   const [officeName, setOfficeName] = useState(user?.office?.name || '')
   const [oldPw, setOldPw] = useState('')
   const [newPw, setNewPw] = useState('')
   const [newPw2, setNewPw2] = useState('')
+  const [oldPhone, setOldPhone] = useState('')
+  const [newPhone, setNewPhone] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
 
@@ -37,7 +44,7 @@ export default function Settings({ onClose }) {
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try {
-      if (officeName.trim() && officeName.trim() !== (user?.office?.name || '')) {
+      if (isChinaOffice && officeName.trim() && officeName.trim() !== (user?.office?.name || '')) {
         await api.put('/directory/office-name', { name: officeName.trim() })
       }
       if (newPw) {
@@ -45,9 +52,13 @@ export default function Settings({ onClose }) {
         if (newPw !== newPw2) return setErr('كلمتا السر الجديدتان غير متطابقتين')
         await api.post('/auth/change-password', { old_password: oldPw, new_password: newPw })
       }
+      if (newPhone) {
+        if (!oldPhone) return setErr('أدخل الرقم القديم أولًا')
+        await api.post('/auth/change-phone', { old_phone: oldPhone, new_phone: newPhone })
+      }
       await refreshMe()
       setOk('تم حفظ التغييرات ✓')
-      setOldPw(''); setNewPw(''); setNewPw2('')
+      setOldPw(''); setNewPw(''); setNewPw2(''); setOldPhone(''); setNewPhone('')
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
   }
 
@@ -69,33 +80,35 @@ export default function Settings({ onClose }) {
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ في تنزيل الملخص') }
   }
 
-  const isOffice = user?.role === 'manager' || user?.role === 'staff'
-
   return (
     <Modal title="⚙️ الإعدادات" onClose={onClose} wide>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
 
-      {isOffice && (
+      {(isChinaOffice || isTraveler) && (
         <form onSubmit={submit}>
-          <h3>🏢 بيانات المكتب</h3>
-          <div className="row">
-            <Field label="اسم المكتب">
-              <input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} />
-            </Field>
-            <Field label="شعار المكتب">
-              <div className="flex">
-                <label className="btn" style={{ cursor: 'pointer' }}>
-                  📷 {user?.office?.logo ? 'تغيير الشعار' : 'رفع شعار'}
-                  <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onLogo} />
-                </label>
-                {user?.office?.logo && <img src={user.office.logo} alt="" style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)', background: '#fff' }} />}
+          {isChinaOffice && (
+            <>
+              <h3>🏢 بيانات المكتب</h3>
+              <div className="row">
+                <Field label="اسم المكتب">
+                  <input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} />
+                </Field>
+                <Field label="شعار المكتب">
+                  <div className="flex">
+                    <label className="btn" style={{ cursor: 'pointer' }}>
+                      📷 {user?.office?.logo ? 'تغيير الشعار' : 'رفع شعار'}
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onLogo} />
+                    </label>
+                    {user?.office?.logo && <img src={user.office.logo} alt="" style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)', background: '#fff' }} />}
+                  </div>
+                </Field>
               </div>
-            </Field>
-          </div>
+            </>
+          )}
 
-          <h3 style={{ marginTop: '1rem' }}>🔑 تغيير كلمة سر الدخول</h3>
-          <Field label="كلمة السر القديمة (للتأكد أنك صاحب المكتب)">
+          <h3 style={{ marginTop: isChinaOffice ? '1rem' : '0' }}>🔑 تغيير كلمة سر الدخول</h3>
+          <Field label="كلمة السر القديمة (للتأكد أنك صاحب الحساب)">
             <input className="input" type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} />
           </Field>
           <div className="row">
@@ -106,12 +119,23 @@ export default function Settings({ onClose }) {
               <input className="input" type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} />
             </Field>
           </div>
-          <div className="small muted mb">إن تركت حقول كلمة السر فارغة، تبقى كلمة السر الحالية كما هي.</div>
+
+          <h3 style={{ marginTop: '0.8rem' }}>📱 تغيير رقم الهاتف</h3>
+          <div className="row">
+            <Field label="الرقم القديم (الصيني أو الجزائري)">
+              <input className="input" dir="ltr" value={oldPhone} onChange={(e) => setOldPhone(e.target.value)} />
+            </Field>
+            <Field label="الرقم الجديد">
+              <input className="input" dir="ltr" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+            </Field>
+          </div>
+          <div className="small muted mb">أرقامك الحالية: <b dir="ltr">{user?.phone_china || '—'}</b> (الصين) • <b dir="ltr">{user?.phone_algeria || user?.phone || '—'}</b> (الجزائر)</div>
+          <div className="small muted mb">اترك الحقول الفارغة كما هي — لن يتغيّر شيء غير ما تملؤه.</div>
           <button className="btn primary">✅ تأكيد التغييرات</button>
         </form>
       )}
 
-      {isOffice && (
+      {isChinaOffice && (
         <div className="detail-box mt">
           <h3 className="detail-title">⬇ طباعة الملخص</h3>
           <div className="small muted mb">ملخص شامل لكل المعاملات (قابل للطباعة / حفظ PDF).</div>
