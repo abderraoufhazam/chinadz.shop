@@ -194,23 +194,6 @@ export default function ChinaOffice() {
     setDeliverFor(s)
   }
 
-  const onOfficeLogo = (e) => {
-    const f = e.target.files[0]
-    if (!f) return
-    const reader = new FileReader()
-    reader.onload = async () => {
-      setErr(''); setOk('')
-      try {
-        await api.put('/directory/office-logo', { logo: reader.result })
-        const me = await api.get('/auth/me')
-        setUser(me.data.user)
-        localStorage.setItem('chinadz_user', JSON.stringify(me.data.user))
-        setOk('تم تحديث شعار المكتب ✓')
-      } catch (e2) { setErr(e2.response?.data?.error || 'خطأ في رفع الشعار') }
-    }
-    reader.readAsDataURL(f)
-  }
-
   const actions = (s) => (
     <>
       <button className="btn sm" onClick={() => setTrackFor(s)}>🛰 تتبع</button>
@@ -250,10 +233,6 @@ export default function ChinaOffice() {
               ? <img src={user.office.logo} alt="شعار المكتب" />
               : <div className="side-logo-fallback">CD</div>}
             <div className="side-logo-name">{user?.office?.name || 'ChinaDz'}</div>
-            <label className="btn sm" style={{ cursor: 'pointer' }}>
-              📷 {user?.office?.logo ? 'تغيير الشعار' : 'رفع شعار'}
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onOfficeLogo} />
-            </label>
           </div>
         </aside>
 

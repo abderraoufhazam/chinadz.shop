@@ -6,6 +6,7 @@ import { uid, makeClientCode, saveImage, hashPassword } from '../util.js'
 const router = Router()
 router.use(requireAuth, requireRole('manager', 'staff'))
 
+const isOffice = (u) => u.role === 'manager' || u.role === 'staff'
 const isChinaOffice = (u) => u.branch !== 'algeria'
 
 // ===== الزبائن =====
@@ -163,7 +164,7 @@ router.put('/travelers/:id', async (req, res) => {
 })
 
 router.put('/office-logo', async (req, res) => {
-  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const { logo } = req.body
   let saved = null
   if (logo) {
@@ -175,7 +176,7 @@ router.put('/office-logo', async (req, res) => {
 })
 
 router.put('/office-name', async (req, res) => {
-  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const name = String(req.body.name || '').trim()
   if (!name) return res.status(400).json({ error: 'أدخل اسم المكتب' })
   const ex = await db.prepare('SELECT * FROM offices WHERE name=?').get(name)

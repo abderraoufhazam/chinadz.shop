@@ -69,49 +69,55 @@ export default function Settings({ onClose }) {
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ في تنزيل الملخص') }
   }
 
+  const isOffice = user?.role === 'manager' || user?.role === 'staff'
+
   return (
     <Modal title="⚙️ الإعدادات" onClose={onClose} wide>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
 
-      <form onSubmit={submit}>
-        <h3>🏢 بيانات المكتب</h3>
-        <div className="row">
-          <Field label="اسم المكتب">
-            <input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} />
-          </Field>
-          <Field label="شعار المكتب">
-            <div className="flex">
-              <label className="btn" style={{ cursor: 'pointer' }}>
-                📷 {user?.office?.logo ? 'تغيير الشعار' : 'رفع شعار'}
-                <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onLogo} />
-              </label>
-              {user?.office?.logo && <img src={user.office.logo} alt="" style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)', background: '#fff' }} />}
-            </div>
-          </Field>
-        </div>
+      {isOffice && (
+        <form onSubmit={submit}>
+          <h3>🏢 بيانات المكتب</h3>
+          <div className="row">
+            <Field label="اسم المكتب">
+              <input className="input" value={officeName} onChange={(e) => setOfficeName(e.target.value)} />
+            </Field>
+            <Field label="شعار المكتب">
+              <div className="flex">
+                <label className="btn" style={{ cursor: 'pointer' }}>
+                  📷 {user?.office?.logo ? 'تغيير الشعار' : 'رفع شعار'}
+                  <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onLogo} />
+                </label>
+                {user?.office?.logo && <img src={user.office.logo} alt="" style={{ width: 44, height: 44, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)', background: '#fff' }} />}
+              </div>
+            </Field>
+          </div>
 
-        <h3 style={{ marginTop: '1rem' }}>🔑 تغيير كلمة سر الدخول</h3>
-        <Field label="كلمة السر القديمة (للتأكد أنك صاحب المكتب)">
-          <input className="input" type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} />
-        </Field>
-        <div className="row">
-          <Field label="كلمة السر الجديدة">
-            <input className="input" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+          <h3 style={{ marginTop: '1rem' }}>🔑 تغيير كلمة سر الدخول</h3>
+          <Field label="كلمة السر القديمة (للتأكد أنك صاحب المكتب)">
+            <input className="input" type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} />
           </Field>
-          <Field label="إعادة كتابة كلمة السر الجديدة">
-            <input className="input" type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} />
-          </Field>
-        </div>
-        <div className="small muted mb">إن تركت حقول كلمة السر فارغة، تبقى كلمة السر الحالية كما هي.</div>
-        <button className="btn primary">✅ تأكيد التغييرات</button>
-      </form>
+          <div className="row">
+            <Field label="كلمة السر الجديدة">
+              <input className="input" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+            </Field>
+            <Field label="إعادة كتابة كلمة السر الجديدة">
+              <input className="input" type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} />
+            </Field>
+          </div>
+          <div className="small muted mb">إن تركت حقول كلمة السر فارغة، تبقى كلمة السر الحالية كما هي.</div>
+          <button className="btn primary">✅ تأكيد التغييرات</button>
+        </form>
+      )}
 
-      <div className="detail-box mt">
-        <h3 className="detail-title">⬇ طباعة الملخص</h3>
-        <div className="small muted mb">ملخص شامل لكل المعاملات (قابل للطباعة / حفظ PDF).</div>
-        <button className="btn" onClick={downloadSummary}>⬇ تحميل الملخص</button>
-      </div>
+      {isOffice && (
+        <div className="detail-box mt">
+          <h3 className="detail-title">⬇ طباعة الملخص</h3>
+          <div className="small muted mb">ملخص شامل لكل المعاملات (قابل للطباعة / حفظ PDF).</div>
+          <button className="btn" onClick={downloadSummary}>⬇ تحميل الملخص</button>
+        </div>
+      )}
 
       <div className="detail-box mt">
         <h3 className="detail-title">📞 الدعم والمساعدة</h3>
