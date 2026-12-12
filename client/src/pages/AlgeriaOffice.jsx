@@ -21,6 +21,14 @@ export default function AlgeriaOffice() {
   const [detailsFor, setDetailsFor] = useState(null)
   const [damageFor, setDamageFor] = useState(null)
   const [damagedPieces, setDamagedPieces] = useState('')
+  const [allocInvoice, setAllocInvoice] = useState(null)
+
+  const openTravelerInvoice = (s) => {
+    const allocs = s.allocations || []
+    if (allocs.length === 1) setAllocInvoice({ s, allocation: allocs[0] })
+    else if (allocs.length > 1) setDetailsFor(s)
+    else setInvoiceFor({ s, type: 'traveler' })
+  }
 
   const load = () => {
     api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
@@ -58,6 +66,7 @@ export default function AlgeriaOffice() {
   const codeActions = (s) => (
     <div className="code-actions" onClick={(e) => e.stopPropagation()}>
       {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>📥 تم توصيل</button>}
+      {(s.status === 'arrived' || s.status === 'delivered') && <button className="btn sm" onClick={() => openTravelerInvoice(s)}>🧾 فاتورة المسافر</button>}
       {s.status === 'arrived' && <button className="btn sm green" onClick={() => deliver(s.id)}>✅ تسليم للزبون</button>}
     </div>
   )
@@ -175,6 +184,7 @@ export default function AlgeriaOffice() {
 
       {trackFor && <ShipmentTracking shipment={trackFor} onClose={() => setTrackFor(null)} />}
       {invoiceFor && <Invoice shipment={invoiceFor.s} type={invoiceFor.type} onClose={() => setInvoiceFor(null)} />}
+      {allocInvoice && <Invoice shipment={allocInvoice.s} allocation={allocInvoice.allocation} type="traveler" onClose={() => setAllocInvoice(null)} />}
       {detailsFor && (
         <ShipmentDetails
           shipment={detailsFor}

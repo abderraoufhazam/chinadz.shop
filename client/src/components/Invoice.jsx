@@ -1,17 +1,26 @@
 import { useAuth } from '../AuthContext'
 import { Modal, fmt, fmtDate } from './ui'
 
-export default function Invoice({ shipment, type, onClose }) {
+export default function Invoice({ shipment, type, allocation, onClose }) {
   const { user } = useAuth()
   const office = user?.office || {}
   const isClient = type === 'client'
-  const price = isClient ? (shipment.client_total_final || 0) : (shipment.traveler_total || 0)
-  const personName = isClient ? shipment.client_name : shipment.traveler_name
-  const personPhone = isClient ? shipment.client_phone : (shipment.traveler_phone_algeria || shipment.traveler_phone_china)
-  const mode = isClient ? shipment.client_mode : shipment.traveler_mode
-  const rate = isClient ? shipment.client_rate : shipment.traveler_rate
+  const a = allocation || null
+
+  const price = isClient ? (shipment.client_total_final || 0) : (a ? (a.total || 0) : (shipment.traveler_total || 0))
+  const personName = isClient ? shipment.client_name : (a ? a.traveler_name : shipment.traveler_name)
+  const personPhone = isClient
+    ? shipment.client_phone
+    : (a ? (a.traveler_phone_algeria || a.traveler_phone_china) : (shipment.traveler_phone_algeria || shipment.traveler_phone_china))
+  const personPassport = isClient ? null : (a ? a.traveler_passport : shipment.traveler_passport)
+  const mode = isClient ? shipment.client_mode : (a ? a.mode : shipment.traveler_mode)
+  const rate = isClient ? shipment.client_rate : (a ? a.rate : shipment.traveler_rate)
+  const pieces = a ? a.pieces : shipment.pieces
+  const weight = a ? a.weight_kg : shipment.weight_kg
+  const piecePrice = a ? a.piece_price : null
   const rateUnit = mode === 'per_piece' ? 'دج / قطعة' : 'دج / كلغ'
   const date = fmtDate(shipment.created_at)
+  const codeLine = a ? `${shipment.code} • ${a.code}` : shipment.code
 
   return (
     <Modal title={isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'} onClose={onClose}>
@@ -28,7 +37,7 @@ export default function Invoice({ shipment, type, onClose }) {
         </div>
 
         <div className="inv-meta">
-          <span>رقم: <b dir="ltr">{shipment.code}</b></span>
+          <span>رقم: <b dir="ltr">{codeLine}</b></span>
           <span>{date}</span>
         </div>
 
@@ -36,10 +45,11 @@ export default function Invoice({ shipment, type, onClose }) {
           <div className="inv-row"><span className="k">{isClient ? 'الزبون' : 'المسافر'}</span><span>{personName || '—'}</span></div>
           <div className="inv-row"><span className="k">الهاتف</span><span dir="ltr">{personPhone || '—'}</span></div>
           {isClient && <div className="inv-row"><span className="k">كود الزبون</span><span dir="ltr">{shipment.client_code || '—'}</span></div>}
-          {!isClient && <div className="inv-row"><span className="k">الجواز</span><span dir="ltr">{shipment.traveler_passport || '—'}</span></div>}
+          {!isClient && personPassport && <div className="inv-row"><span className="k">الجواز</span><span dir="ltr">{personPassport}</span></div>}
           <div className="inv-row"><span className="k">السلعة</span><span>{shipment.description || '—'}</span></div>
-          <div className="inv-row"><span className="k">القطع / الوزن</span><span>{shipment.pieces || '—'} قطعة • {shipment.weight_kg || '—'} كلغ</span></div>
+          <div className="inv-row"><span className="k">القطع / الوزن</span><span>{pieces || '—'} قطعة • {weight || '—'} كلغ</span></div>
           <div className="inv-row"><span className="k">التسعير</span><span>{mode === 'per_piece' ? 'بالقطعة' : 'بالكلغ'} — {fmt(rate || 0)} {rateUnit}</span></div>
+          {!isClient && piecePrice ? <div className="inv-row"><span className="k">سعر القطعة</span><span>{fmt(piecePrice)}</span></div> : null}
         </div>
 
         <div className="inv-total">

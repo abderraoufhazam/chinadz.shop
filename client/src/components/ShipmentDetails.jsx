@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Badge, Modal, fmt, fmtDate, statusColor, imgSrc } from './ui'
 import { usePrices } from '../PriceContext'
 import StageTracker from './StageTracker'
+import Invoice from './Invoice'
 
 function Row({ k, v, ltr, strong }) {
   return (
@@ -15,6 +16,7 @@ function Row({ k, v, ltr, strong }) {
 export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoice, onAllocStatus }) {
   const { showPrices } = usePrices()
   const [allocTrack, setAllocTrack] = useState(null)
+  const [allocInvoice, setAllocInvoice] = useState(null)
   const money = (n) => (showPrices ? fmt(n) : '••••')
   const fees = Array.isArray(s.extra_fees) ? s.extra_fees : []
   return (
@@ -83,6 +85,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span className="money-strong">{money(a.total)}</span>
                 <button className="btn sm" onClick={() => setAllocTrack(a)}>تتبع</button>
+                {(a.status === 'arrived' || a.status === 'delivered') && <button className="btn sm" onClick={() => setAllocInvoice(a)}>🧾 فاتورة</button>}
                 {onAllocStatus ? (
                   <select className="input alloc-status" value={a.status} onChange={(e) => onAllocStatus(a.id, e.target.value)}>
                     <option value="assigned">مُسندة</option>
@@ -105,6 +108,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
       )}
 
       {allocTrack && <StageTracker shipment={s} allocation={allocTrack} readOnly onClose={() => setAllocTrack(null)} />}
+      {allocInvoice && <Invoice shipment={s} allocation={allocInvoice} type="traveler" onClose={() => setAllocInvoice(null)} />}
 
       <div className="modal-actions">
         {onInvoice && <button className="btn" onClick={() => onInvoice('client')}>فاتورة الزبون</button>}
