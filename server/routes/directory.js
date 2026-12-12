@@ -162,4 +162,16 @@ router.put('/travelers/:id', async (req, res) => {
   res.json({ traveler: await db.prepare('SELECT * FROM travelers WHERE id=?').get(req.params.id) })
 })
 
+router.put('/office-logo', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const { logo } = req.body
+  let saved = null
+  if (logo) {
+    try { saved = await saveImage(String(logo)) } catch { return res.status(400).json({ error: 'الصورة كبيرة جدًا (الحد 8 م.ب)' }) }
+  }
+  await db.prepare('UPDATE offices SET logo=? WHERE id=?').run(saved, req.user.office_id)
+  await audit(req.user, 'office.logo', 'office', req.user.office_id)
+  res.json({ ok: true, logo: saved })
+})
+
 export default router
