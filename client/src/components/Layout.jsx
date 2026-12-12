@@ -1,15 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
 import { usePrices } from '../PriceContext'
 import { EyeIcon } from './ui'
 import BusinessSummary from './BusinessSummary'
+import Settings from './Settings'
 
 export default function Layout() {
   const { user, logout } = useAuth()
   const { showPrices, togglePrices } = usePrices()
   const [showSummary, setShowSummary] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const isOffice = user && (user.role === 'manager' || user.role === 'staff')
+
+  useEffect(() => {
+    const h = () => setShowSettings(true)
+    window.addEventListener('open-settings', h)
+    return () => window.removeEventListener('open-settings', h)
+  }, [])
   const isAdmin = user?.role === 'admin'
   const isTraveler = user?.role === 'traveler'
   const canChina = ['china', 'all'].includes(user?.branch)
@@ -40,6 +48,7 @@ export default function Layout() {
             <div style={{ fontWeight: 700 }}>{user?.name}</div>
             <span className="role-tag">{roleTag}</span>
           </div>
+          {isOffice && <button className="btn ghost sm" onClick={() => setShowSettings(true)} title="الإعدادات">⚙️</button>}
           <button className="btn sm logout-btn" onClick={logout} title="تسجيل الخروج">🚪 تسجيل الخروج</button>
         </div>
       </div>
@@ -47,6 +56,7 @@ export default function Layout() {
         <Outlet />
       </div>
       {showSummary && <BusinessSummary onClose={() => setShowSummary(false)} />}
+      {showSettings && <Settings onClose={() => setShowSettings(false)} />}
     </>
   )
 }

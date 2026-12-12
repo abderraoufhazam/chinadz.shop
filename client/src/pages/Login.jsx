@@ -230,6 +230,11 @@ export default function Login() {
               <button type="submit" className="btn primary" style={{ flex: 'none' }}>تتبع</button>
             </form>
           </div>
+
+          <div className="small muted center" style={{ marginTop: '1.1rem', lineHeight: 1.9 }}>
+            📞 <b dir="ltr">0779204589</b> &nbsp;•&nbsp; ✉️ <b dir="ltr">mepirf@gmail.com</b><br />
+            لأي استفسار أو مساعدة أو طلب تفعيل جديد
+          </div>
         </div>
       </div>
     )

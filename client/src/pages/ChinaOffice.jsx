@@ -281,7 +281,7 @@ export default function ChinaOffice() {
                 <button className="dash-action" onClick={() => setShowGoods(true)}><span className="ico">📦</span>إضافة سلعة</button>
                 <button className="dash-action" onClick={() => { setEditingClient(null); setClient(EMPTY_CLIENT); setShowClient(true) }}><span className="ico">👥</span>إضافة زبون</button>
                 <button className="dash-action" onClick={() => { setEditingTraveler(null); setTraveler(EMPTY_TRAVELER); setShowTraveler(true) }}><span className="ico">🧳</span>إضافة مسافر</button>
-                <button className="dash-action" onClick={downloadSummary}><span className="ico">⬇</span>تحميل الملخص</button>
+                <button className="dash-action" onClick={() => window.dispatchEvent(new CustomEvent('open-settings'))}><span className="ico">⚙️</span>الإعدادات والملخص</button>
               </div>
               <h2 className="section-title">📖 طريقة الاستخدام (4 خطوات)</h2>
               <div className="steps">
@@ -321,7 +321,6 @@ export default function ChinaOffice() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              {tab === 'goods' && <button className="btn sm" onClick={downloadSummary} title="تحميل ملخص شامل (قابل للطباعة/PDF)">⬇ تحميل الملخص</button>}
               {search && <button className="btn sm ghost-icon" onClick={() => setSearch('')} title="مسح البحث">✕</button>}
             </div>
           )}

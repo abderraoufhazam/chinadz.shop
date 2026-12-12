@@ -174,4 +174,15 @@ router.put('/office-logo', async (req, res) => {
   res.json({ ok: true, logo: saved })
 })
 
+router.put('/office-name', async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const name = String(req.body.name || '').trim()
+  if (!name) return res.status(400).json({ error: 'أدخل اسم المكتب' })
+  const ex = await db.prepare('SELECT * FROM offices WHERE name=?').get(name)
+  if (ex && ex.id !== req.user.office_id) return res.status(409).json({ error: 'هذا الاسم مستخدم' })
+  await db.prepare('UPDATE offices SET name=? WHERE id=?').run(name, req.user.office_id)
+  await audit(req.user, 'office.rename', 'office', req.user.office_id)
+  res.json({ ok: true, name })
+})
+
 export default router

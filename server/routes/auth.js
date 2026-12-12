@@ -274,4 +274,17 @@ router.get('/me', requireAuth, async (req, res) => {
   res.json({ user: await publicUserWithOffice(u), needs_activation })
 })
 
+// ===== تغيير كلمة السر (يتطلب القديمة) =====
+router.post('/change-password', requireAuth, async (req, res) => {
+  const { old_password, new_password } = req.body
+  if (!(await verifyPassword(String(old_password || ''), req.user.password_hash))) {
+    return res.status(400).json({ error: 'كلمة السر القديمة غير صحيحة' })
+  }
+  if (String(new_password || '').length < 6) return res.status(400).json({ error: 'كلمة السر الجديدة 6 أحرف على الأقل' })
+  const hash = await hashPassword(String(new_password))
+  await db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, req.user.id)
+  await audit(req.user, 'auth.password_change', 'user', req.user.id).catch(() => {})
+  res.json({ ok: true })
+})
+
 export default router
