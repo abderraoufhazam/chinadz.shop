@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { db, audit } from '../db.js'
 import { requireAuth, signToken, invalidateSessions } from '../auth.js'
 import { verifyTotp } from '../totp.js'
+import { subscriptionStatus } from '../subscription.js'
 import { hashPassword, verifyPassword, uid, makeCode, saveImage } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
@@ -190,7 +191,10 @@ router.post('/login', async (req, res) => {
         needs_activation = true
       }
     }
-    res.json({ token: signToken(user), user: await publicUserWithOffice(user), needs_activation })
+    const st = (user.role === 'manager' || user.role === 'staff') && user.branch !== 'algeria' && user.office_id
+      ? await subscriptionStatus(user.office_id)
+      : { status: null, subscription: null, days_left: 0 }
+    res.json({ token: signToken(user), user: await publicUserWithOffice(user), needs_activation, subscription_status: st.status, subscription: st.subscription, days_left: st.days_left || 0 })
   } catch (e) {
     res.status(500).json({ error: 'خطأ في الخادم — حاول لاحقًا' })
   }
@@ -281,7 +285,17 @@ router.get('/me', requireAuth, async (req, res) => {
     const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(u.office_id)
     needs_activation = !!(office && office.status === 'pending' && office.subscription_code)
   }
-  res.json({ user: await publicUserWithOffice(u), needs_activation })
+  // حالة الاشتراك للمكتب الصيني
+  let subscription_status = null
+  let subscription = null
+  let days_left = 0
+  if ((u.role === 'manager' || u.role === 'staff') && u.branch !== 'algeria' && u.office_id) {
+    const st = await subscriptionStatus(u.office_id)
+    subscription_status = st.status
+    subscription = st.subscription
+    days_left = st.days_left || 0
+  }
+  res.json({ user: await publicUserWithOffice(u), needs_activation, subscription_status, subscription, days_left })
 })
 
 // ===== تغيير كلمة السر (يتطلب القديمة) =====

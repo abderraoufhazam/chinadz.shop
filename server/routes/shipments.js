@@ -1,10 +1,11 @@
 import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth } from '../auth.js'
+import { requireActiveSubscription } from '../subscription.js'
 import { makeCode, round2, saveImage, uid, simpleStatusLabel, STAGE_ORDER, STAGE_LABELS } from '../util.js'
 
 const router = Router()
-router.use(requireAuth)
+router.use(requireAuth, requireActiveSubscription)
 
 const ALLOWED_STATUSES = ['received_china', 'assigned', 'in_transit', 'arrived', 'delivered', 'seized', 'damaged', 'lost']
 

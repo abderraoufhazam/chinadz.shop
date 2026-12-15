@@ -7,6 +7,7 @@ import ChinaOffice from './pages/ChinaOffice'
 import AlgeriaOffice from './pages/AlgeriaOffice'
 import TravelerHome from './pages/TravelerHome'
 import AdminPanel from './pages/AdminPanel'
+import ExpiredPage from './components/ExpiredPage'
 
 function homeOf(user) {
   if (!user) return '/login'
@@ -14,6 +15,14 @@ function homeOf(user) {
   if (user.role === 'traveler') return '/traveler'
   if (user.branch === 'algeria') return '/algeria'
   return '/china'
+}
+
+// بوابة مكتب الصين: إن انتهى/غاب الاشتراك تُعرض صفحة الانتهاء بدل اللوحة
+function ChinaGate() {
+  const { user, sub } = useAuth()
+  const isChina = user && (user.role === 'manager' || user.role === 'staff') && user.branch !== 'algeria'
+  if (isChina && sub && sub.status && sub.status !== 'active') return <ExpiredPage />
+  return <ChinaOffice />
 }
 
 export default function App() {
@@ -24,7 +33,7 @@ export default function App() {
       <Route path="/login" element={user ? <Navigate to={homeOf(user)} replace /> : <Login />} />
       <Route path="/track/:code" element={<Track />} />
       <Route element={<Layout />}>
-        <Route path="/china" element={<ChinaOffice />} />
+        <Route path="/china" element={<ChinaGate />} />
         <Route path="/algeria" element={<AlgeriaOffice />} />
         <Route path="/traveler" element={<TravelerHome />} />
         <Route path="/admin" element={<AdminPanel />} />

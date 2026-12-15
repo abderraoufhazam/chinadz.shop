@@ -1,10 +1,11 @@
 import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
+import { requireActiveSubscription } from '../subscription.js'
 import { uid, makeClientCode, saveImage, hashPassword } from '../util.js'
 
 const router = Router()
-router.use(requireAuth, requireRole('manager', 'staff'))
+router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription)
 
 const isOffice = (u) => u.role === 'manager' || u.role === 'staff'
 const isChinaOffice = (u) => u.branch !== 'algeria'

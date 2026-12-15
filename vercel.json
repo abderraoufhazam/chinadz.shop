@@ -6,6 +6,7 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "crons": [
-    { "path": "/api/health", "schedule": "0 7 * * *" }
+    { "path": "/api/health", "schedule": "0 7 * * *" },
+    { "path": "/api/cron/notifications", "schedule": "0 8 * * *" }
   ]
 }

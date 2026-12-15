@@ -8,6 +8,8 @@ import adminRouter from './routes/admin.js'
 import directoryRouter from './routes/directory.js'
 import shipmentsRouter from './routes/shipments.js'
 import trackingRouter from './routes/tracking.js'
+import subscriptionsRouter from './routes/subscriptions.js'
+import cronRouter from './routes/cron.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -41,6 +43,8 @@ app.use('/api/admin', adminRouter)
 app.use('/api/directory', directoryRouter)
 app.use('/api/shipments', shipmentsRouter)
 app.use('/api/tracking', trackingRouter)
+app.use('/api/subscriptions', subscriptionsRouter)
+app.use('/api/cron', cronRouter)
 
 // نبضة يومية: تمنع توقف قاعدة البيانات المجانية وتجعلها دافئة
 app.get('/api/health', async (req, res) => {

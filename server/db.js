@@ -206,7 +206,47 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_alloc_stages ON allocation_stages(allocation_id)`,
   `CREATE INDEX IF NOT EXISTS idx_shipments_office ON shipments(office_id)`,
-  `CREATE INDEX IF NOT EXISTS idx_payments_office ON payments(office_id)`
+  `CREATE INDEX IF NOT EXISTS idx_payments_office ON payments(office_id)`,
+  `CREATE TABLE IF NOT EXISTS subscriptions (
+    id TEXT PRIMARY KEY,
+    office_id TEXT NOT NULL,
+    plan_months INTEGER NOT NULL,
+    plan_label TEXT,
+    price DOUBLE PRECISION DEFAULT 0,
+    payment_method TEXT,
+    amount_paid DOUBLE PRECISION DEFAULT 0,
+    currency TEXT DEFAULT 'DZD',
+    reference TEXT,
+    paid_at TIMESTAMPTZ,
+    start_date TIMESTAMPTZ,
+    end_date TIMESTAMPTZ,
+    status TEXT DEFAULT 'active',
+    confirmed_by TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_subscriptions_office ON subscriptions(office_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_subscriptions_end ON subscriptions(end_date)`,
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    office_id TEXT NOT NULL,
+    type TEXT,
+    title TEXT,
+    body TEXT,
+    subscription_id TEXT,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_notifications_office ON notifications(office_id)`,
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    id INTEGER PRIMARY KEY DEFAULT 1,
+    phone TEXT,
+    whatsapp TEXT,
+    email TEXT,
+    price_3m DOUBLE PRECISION DEFAULT 0,
+    price_6m DOUBLE PRECISION DEFAULT 0,
+    price_12m DOUBLE PRECISION DEFAULT 0
+  )`
 ]
 
 const MIGRATIONS = [
@@ -243,7 +283,11 @@ const FKS = [
   ['fk_travelers_office', 'travelers', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_travelers_user', 'travelers', 'traveler_user_id', 'users', 'id', 'SET NULL'],
   ['fk_payments_office', 'payments', 'office_id', 'offices', 'id', 'CASCADE'],
-  ['fk_payments_shipment', 'payments', 'shipment_id', 'shipments', 'id', 'SET NULL']
+  ['fk_payments_shipment', 'payments', 'shipment_id', 'shipments', 'id', 'SET NULL'],
+  ['fk_subscriptions_office', 'subscriptions', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_subscriptions_confirmed_by', 'subscriptions', 'confirmed_by', 'users', 'id', 'SET NULL'],
+  ['fk_notifications_office', 'notifications', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_notifications_subscription', 'notifications', 'subscription_id', 'subscriptions', 'id', 'SET NULL']
 ].map(([name, table, col, refTable, refCol, onDelete]) =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
 )

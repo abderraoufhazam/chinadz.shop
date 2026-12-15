@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
 import { Badge, Card, Empty, ErrorBox, Modal, Stat, SuccessBox } from '../components/ui'
+import AdminSubscriptions from '../components/AdminSubscriptions'
 
 export default function AdminPanel() {
   const [ov, setOv] = useState(null)
@@ -9,6 +10,7 @@ export default function AdminPanel() {
   const [ok, setOk] = useState('')
   const [codeModal, setCodeModal] = useState(null)
   const [ao, setAo] = useState([])
+  const [tab, setTab] = useState('overview')
 
   const load = () => {
     api.get('/admin/overview').then((r) => setOv(r.data)).catch(() => {})
@@ -51,6 +53,11 @@ export default function AdminPanel() {
 
   return (
     <>
+      <div className="tabs mb">
+        <button className={`btn sm ${tab === 'overview' ? 'primary' : ''}`} onClick={() => setTab('overview')}>المكاتب</button>
+        <button className={`btn sm ${tab === 'subscriptions' ? 'primary' : ''}`} onClick={() => setTab('subscriptions')}>إدارة الاشتراكات</button>
+      </div>
+      {tab === 'subscriptions' ? <AdminSubscriptions /> : (<>
       <div className="between mb">
         <h1 style={{ margin: 0 }}>لوحة التحكم</h1>
         <button className="btn primary" onClick={downloadBackup}>💾 نسخة احتياطية كاملة</button>
@@ -131,6 +138,7 @@ export default function AdminPanel() {
           </div>
         </Modal>
       )}
+      </>)}
     </>
   )
 }

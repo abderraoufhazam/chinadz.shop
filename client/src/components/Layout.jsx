@@ -5,6 +5,8 @@ import { usePrices } from '../PriceContext'
 import { EyeIcon } from './ui'
 import BusinessSummary from './BusinessSummary'
 import Settings from './Settings'
+import SubscriptionCountdown from './SubscriptionCountdown'
+import NotificationsBell from './NotificationsBell'
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -38,6 +40,8 @@ export default function Layout() {
           {canAlgeria && <NavLink to="/algeria">مكتب الجزائر</NavLink>}
         </nav>
         <div className="spacer" />
+        {canChina && isOffice && <SubscriptionCountdown />}
+        {canChina && isOffice && <NotificationsBell />}
         {isOffice && <button className="btn ghost sm" onClick={() => setShowSummary(true)} title="ملخص الأعمال والربح الصافي">📊</button>}
         <button className="btn ghost sm" onClick={togglePrices} title={showPrices ? 'إخفاء الأسعار' : 'إظهار الأسعار'}>
           <EyeIcon closed={!showPrices} />

@@ -5,7 +5,10 @@ const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [sub, setSub] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  const applySub = (d) => setSub(d ? { status: d.subscription_status, subscription: d.subscription, days_left: d.days_left || 0 } : null)
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search)
@@ -25,6 +28,7 @@ export function AuthProvider({ children }) {
           if (!r.data.needs_activation) {
             setUser(r.data.user)
             localStorage.setItem('chinadz_user', JSON.stringify(r.data.user))
+            applySub(r.data)
           } else {
             localStorage.removeItem('chinadz_user')
           }
@@ -42,8 +46,17 @@ export function AuthProvider({ children }) {
     if (!r.data.needs_activation) {
       localStorage.setItem('chinadz_user', JSON.stringify(r.data.user))
       setUser(r.data.user)
+      applySub(r.data)
     }
     return r.data
+  }
+
+  const refreshSub = async () => {
+    try {
+      const r = await api.get('/subscriptions/mine')
+      setSub({ status: r.data.subscription_status, subscription: r.data.subscription, days_left: r.data.days_left || 0 })
+      return r.data
+    } catch { return null }
   }
 
   const register = async (payload) => {
@@ -62,7 +75,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser }}>
+    <AuthContext.Provider value={{ user, sub, loading, login, register, logout, setUser, refreshSub }}>
       {children}
     </AuthContext.Provider>
   )
