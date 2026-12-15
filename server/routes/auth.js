@@ -2,7 +2,7 @@ import { Router } from 'express'
 import jwt from 'jsonwebtoken'
 import crypto from 'node:crypto'
 import { db, audit } from '../db.js'
-import { requireAuth, signToken } from '../auth.js'
+import { requireAuth, signToken, invalidateSessions } from '../auth.js'
 import { hashPassword, verifyPassword, uid, makeCode, saveImage } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
@@ -283,6 +283,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
   if (String(new_password || '').length < 6) return res.status(400).json({ error: 'كلمة السر الجديدة 6 أحرف على الأقل' })
   const hash = await hashPassword(String(new_password))
   await db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, req.user.id)
+  await invalidateSessions(req.user.id)
   await audit(req.user, 'auth.password_change', 'user', req.user.id).catch(() => {})
   res.json({ ok: true })
 })

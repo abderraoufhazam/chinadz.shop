@@ -62,7 +62,11 @@ router.get('/backup', async (req, res) => {
   const counts = {}
   for (const t of tables) {
     const rows = await db.prepare(`SELECT * FROM ${t}`).all()
-    data[t] = rows
+    // منع تسريب كلمات السر المشفرة في النسخة الاحتياطية
+    data[t] = rows.map((r) => {
+      if (t === 'users' && r.password_hash !== undefined) { const { password_hash, ...rest } = r; return rest }
+      return r
+    })
     counts[t] = rows.length
   }
   await audit(req.user, 'admin.backup', 'system', null, counts)

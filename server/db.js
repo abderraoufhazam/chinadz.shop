@@ -215,6 +215,7 @@ const MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS wilaya TEXT',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS commune TEXT',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS neighborhood TEXT',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 0',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS wilaya TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS commune TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS logo TEXT',
@@ -224,11 +225,35 @@ const MIGRATIONS = [
   'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT'
 ]
 
+// ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====
+const FKS = [
+  ['fk_users_office', 'users', 'office_id', 'offices', 'id', 'SET NULL'],
+  ['fk_shipments_office', 'shipments', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_shipments_client', 'shipments', 'client_id', 'clients', 'id', 'SET NULL'],
+  ['fk_shipments_traveler_user', 'shipments', 'traveler_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_shipments_algeria_user', 'shipments', 'algeria_office_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_allocations_shipment', 'allocations', 'shipment_id', 'shipments', 'id', 'CASCADE'],
+  ['fk_allocations_office', 'allocations', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_allocations_traveler', 'allocations', 'traveler_id', 'travelers', 'id', 'SET NULL'],
+  ['fk_allocations_traveler_user', 'allocations', 'traveler_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_allocations_algeria_user', 'allocations', 'algeria_office_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_allocation_stages_allocation', 'allocation_stages', 'allocation_id', 'allocations', 'id', 'CASCADE'],
+  ['fk_tracking_stages_shipment', 'tracking_stages', 'shipment_id', 'shipments', 'id', 'CASCADE'],
+  ['fk_clients_office', 'clients', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_travelers_office', 'travelers', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_travelers_user', 'travelers', 'traveler_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_payments_office', 'payments', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_payments_shipment', 'payments', 'shipment_id', 'shipments', 'id', 'SET NULL']
+].map(([name, table, col, refTable, refCol, onDelete]) =>
+  `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
+)
+
 let schemaReady = false
 export async function initDb() {
   if (schemaReady) return
   for (const stmt of SCHEMA) await pool.query(stmt)
   for (const stmt of MIGRATIONS) await pool.query(stmt)
+  for (const stmt of FKS) await pool.query(stmt)
   schemaReady = true
 }
 

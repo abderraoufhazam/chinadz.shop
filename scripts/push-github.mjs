@@ -16,7 +16,7 @@ if (!TOKEN || !USER || !REPO) {
   process.exit(1)
 }
 
-const EXCLUDE = new Set(['node_modules', 'client/dist', 'public', 'data', '.npm-cache', '.git', '.github-token', 'cloudflared.exe'])
+const EXCLUDE = new Set(['node_modules', 'client/dist', 'public', 'data', '.npm-cache', '.git', '.github-token', 'cloudflared.exe', '.vercel', '.vercel-global', '.env.local', '.env', 'node_modules/.bin'])
 
 function collect(dir, base) {
   const out = []

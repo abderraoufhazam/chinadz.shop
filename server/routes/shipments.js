@@ -68,11 +68,8 @@ async function allocationsOf(shipmentId) {
   return out
 }
 
-async function shipmentFor(user, s) {
+function buildShipment(user, s, stages, allocations) {
   const office = isOffice(user)
-  const stages = await stagesOf(s.id)
-  const allAlloc = await allocationsOf(s.id)
-  const allocations = office ? allAlloc : allAlloc.filter((a) => a.traveler_user_id === user.id)
   const base = {
     id: s.id,
     code: s.code,
@@ -137,6 +134,54 @@ async function shipmentFor(user, s) {
   }
 }
 
+async function shipmentFor(user, s) {
+  const office = isOffice(user)
+  const stages = await stagesOf(s.id)
+  const allAlloc = await allocationsOf(s.id)
+  const allocations = office ? allAlloc : allAlloc.filter((a) => a.traveler_user_id === user.id)
+  return buildShipment(user, s, stages, allocations)
+}
+
+// جلب دفعة واحدة لكل السلع (يحل مشكلة N+1): 3 استعلامات بدل 2N+M
+async function shipmentsWithData(user, rows) {
+  const office = isOffice(user)
+  if (!rows.length) return []
+  const ids = rows.map((s) => s.id)
+  const [tsRows, allocRows] = await Promise.all([
+    db.prepare('SELECT * FROM tracking_stages WHERE shipment_id = ANY(?)').all(ids),
+    db.prepare('SELECT * FROM allocations WHERE shipment_id = ANY(?) ORDER BY created_at ASC').all(ids)
+  ])
+  const allocIds = allocRows.map((a) => a.id)
+  const astageRows = allocIds.length
+    ? await db.prepare('SELECT * FROM allocation_stages WHERE allocation_id = ANY(?)').all(allocIds)
+    : []
+
+  const tsBy = new Map()
+  for (const r of tsRows) { if (!tsBy.has(r.shipment_id)) tsBy.set(r.shipment_id, []); tsBy.get(r.shipment_id).push(r) }
+  const allocBy = new Map()
+  for (const r of allocRows) { if (!allocBy.has(r.shipment_id)) allocBy.set(r.shipment_id, []); allocBy.get(r.shipment_id).push(r) }
+  const astageBy = new Map()
+  for (const r of astageRows) { if (!astageBy.has(r.allocation_id)) astageBy.set(r.allocation_id, []); astageBy.get(r.allocation_id).push(r) }
+
+  const stagesFrom = (rs) => {
+    const map = Object.fromEntries((rs || []).map((r) => [r.stage, r]))
+    return STAGE_ORDER.map((stage) => {
+      const r = map[stage]
+      return { stage, label: STAGE_LABELS[stage], status: r ? r.status : 'pending', photo: r ? r.photo : null, airport_difficulty: r ? r.airport_difficulty : null, done_at: r ? r.done_at : null }
+    })
+  }
+  const allocFrom = (a) => {
+    const piece_price = a.mode === 'per_piece' ? (Number(a.rate) || 0) : round2((Number(a.rate) || 0) * (Number(a.weight_per_piece) || 0))
+    return { ...a, piece_price, status_label: simpleStatusLabel(a.status), stages: stagesFrom(astageBy.get(a.id) || []) }
+  }
+
+  return rows.map((s) => {
+    const allAlloc = (allocBy.get(s.id) || []).map(allocFrom)
+    const allocations = office ? allAlloc : allAlloc.filter((a) => a.traveler_user_id === user.id)
+    return buildShipment(user, s, stagesFrom(tsBy.get(s.id) || []), allocations)
+  })
+}
+
 const getOfficeShipment = async (req, res) => {
   const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!s) { res.status(404).json({ error: 'الشحنة غير موجودة' }); return null }
@@ -146,7 +191,7 @@ const getOfficeShipment = async (req, res) => {
 router.get('/', async (req, res) => {
   if (req.user.role === 'traveler') {
     const rows = await db.prepare('SELECT DISTINCT s.* FROM shipments s LEFT JOIN allocations a ON a.shipment_id = s.id WHERE s.traveler_user_id=? OR a.traveler_user_id=? ORDER BY s.created_at DESC').all(req.user.id, req.user.id)
-    return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
+    return res.json({ shipments: await shipmentsWithData(req.user, rows) })
   }
   if (isOffice(req.user)) {
     let rows
@@ -168,7 +213,7 @@ router.get('/', async (req, res) => {
     } else {
       rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
     }
-    return res.json({ shipments: await Promise.all(rows.map((s) => shipmentFor(req.user, s))) })
+    return res.json({ shipments: await shipmentsWithData(req.user, rows) })
   }
   res.status(403).json({ error: 'لا تملك الصلاحية' })
 })
@@ -459,6 +504,7 @@ router.post('/:id/allocations', async (req, res) => {
   if (p > remaining) return res.status(400).json({ error: `المتبقي فقط ${remaining} قطعة` })
   const mode = req.body.mode === 'per_kg' ? 'per_kg' : 'per_piece'
   const rate = Number(req.body.rate) || 0
+  if (rate < 0) return res.status(400).json({ error: 'السعر لا يمكن أن يكون سالبًا' })
   const wpp = Number(s.weight_per_piece) || 0
   const wkg = round2(p * wpp)
   const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
@@ -495,6 +541,7 @@ router.put('/:id/allocations/:aid', async (req, res) => {
   if (p > remaining) return res.status(400).json({ error: `المتبقي فقط ${remaining} قطعة` })
   const mode = req.body.mode === 'per_kg' ? 'per_kg' : 'per_piece'
   const rate = Number(req.body.rate) || 0
+  if (rate < 0) return res.status(400).json({ error: 'السعر لا يمكن أن يكون سالبًا' })
   const wpp = Number(s.weight_per_piece) || 0
   const wkg = round2(p * wpp)
   const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
