@@ -24,11 +24,12 @@ const indexHtml = `<!doctype html>
   </head>
   <body>
     <div id="root"></div>
-    <script>window.process = window.process || { env: { NODE_ENV: 'production' } };</script>
+    <script src="/bootstrap.js"></script>
     <script type="module" src="/assets/app.js"></script>
   </body>
 </html>`
 writeFileSync(path.join(root, 'public', 'index.html'), indexHtml)
+writeFileSync(path.join(root, 'public', 'bootstrap.js'), `window.process = window.process || { env: { NODE_ENV: 'production' } };\n`)
 
 const esbuildArgs = [
   'client/src/main.jsx',
