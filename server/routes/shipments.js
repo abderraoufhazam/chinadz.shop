@@ -426,12 +426,16 @@ router.post('/:id/deliver', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const id = req.params.id
+  // التحقق من الملكية قبل أي حذف (منع IDOR بين المكاتب)
+  const own = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
+  if (!own) return res.status(404).json({ error: 'السلعة غير موجودة' })
+  const id = own.id
   await db.prepare('DELETE FROM allocation_stages WHERE allocation_id IN (SELECT id FROM allocations WHERE shipment_id=?)').run(id)
   await db.prepare('DELETE FROM allocations WHERE shipment_id=?').run(id)
   await db.prepare('DELETE FROM tracking_stages WHERE shipment_id=?').run(id)
   await db.prepare('DELETE FROM payments WHERE shipment_id=?').run(id)
-  await db.prepare('DELETE FROM shipments WHERE id=? AND office_id=?').run(id, req.user.office_id)
+  await db.prepare('DELETE FROM shipments WHERE id=?').run(id)
+  await audit(req.user, 'shipment.delete', 'shipment', id)
   res.json({ ok: true })
 })
 
@@ -582,9 +586,12 @@ router.delete('/:id/allocations/:aid', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
-  await db.prepare('DELETE FROM allocation_stages WHERE allocation_id=?').run(req.params.aid)
-  await db.prepare('DELETE FROM allocations WHERE id=? AND shipment_id=?').run(req.params.aid, s.id)
+  const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
+  if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
+  await db.prepare('DELETE FROM allocation_stages WHERE allocation_id=?').run(a.id)
+  await db.prepare('DELETE FROM allocations WHERE id=?').run(a.id)
   await deriveShipmentStatus(s.id)
+  await audit(req.user, 'allocation.delete', 'shipment', s.id)
   res.json({ ok: true })
 })
 
@@ -593,8 +600,9 @@ router.post('/:id/allocations/:aid/status', async (req, res) => {
   if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
   const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
   if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
-  const allowed = isOffice(req.user) || (req.user.role === 'traveler' && a.traveler_user_id === req.user.id)
-  if (!allowed) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const officeAllowed = isOffice(req.user) && s.office_id === req.user.office_id
+  const travelerAllowed = req.user.role === 'traveler' && a.traveler_user_id === req.user.id
+  if (!(officeAllowed || travelerAllowed)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const status = req.body.status
   if (!['assigned', 'in_transit', 'arrived', 'delivered'].includes(status)) return res.status(400).json({ error: 'حالة غير صحيحة' })
   await db.prepare('UPDATE allocations SET status=?, updated_at=now() WHERE id=?').run(status, a.id)
@@ -607,8 +615,9 @@ router.post('/:id/allocations/:aid/stage', async (req, res) => {
   if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
   const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
   if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
-  const allowed = isOffice(req.user) || (req.user.role === 'traveler' && a.traveler_user_id === req.user.id)
-  if (!allowed) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  const officeAllowed = isOffice(req.user) && s.office_id === req.user.office_id
+  const travelerAllowed = req.user.role === 'traveler' && a.traveler_user_id === req.user.id
+  if (!(officeAllowed || travelerAllowed)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const { stage, status, photo, airport_difficulty } = req.body
   if (!STAGE_ORDER.includes(stage)) return res.status(400).json({ error: 'مرحلة غير صحيحة' })
   const done = status === 'done'
