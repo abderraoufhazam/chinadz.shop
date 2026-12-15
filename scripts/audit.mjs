@@ -2,7 +2,9 @@
 import jwt from 'jsonwebtoken'
 
 const base = 'https://www.chinadz.shop'
-const SECRET = '7bd676dc29bab28373c1902a8c44800b8fa2d9e2289639b7f26dde257467b276'
+// السر يُقرأ من البيئة المحلية فقط — لا يُخزَّن في المستودع
+const SECRET = process.env.JWT_SECRET || ''
+const ADMIN_SECRET = process.env.ADMIN_SECRET || ''
 const gt = (email) => jwt.sign({ email, name: 'اختبار شامل' }, SECRET, { expiresIn: '15m' })
 const results = []
 const ok = (name, pass, detail = '') => results.push({ name, pass, detail })
@@ -30,7 +32,7 @@ for (let i = 0; i < 12; i++) {
 ok('0) النبضة / الخادم يعمل', ready)
 
 // 1) دخول الإدارة السري + النسخة الاحتياطية
-const adm = await j('POST', '/api/auth/login', { phone: 'mepirf' })
+const adm = await j('POST', '/api/auth/login', { phone: ADMIN_SECRET || 'mepirf' })
 ok('1) دخول الإدارة (mepirf)', adm.status === 200 && adm.d.user?.role === 'admin')
 const bak = await j('GET', '/api/admin/backup', null, adm.d.token)
 ok('2) النسخة الاحتياطية الكاملة', bak.status === 200 && bak.d.tables && bak.d.tables.users >= 0)
