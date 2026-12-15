@@ -346,7 +346,7 @@ router.post('/:id/handover', async (req, res) => {
   if (mode === 'per_kg' && s.weight_kg) total = s.weight_kg * rate
   else if (mode === 'per_piece' && s.pieces) total = s.pieces * rate
   let passportPhoto = null
-  if (b.traveler_passport_photo) { try { passportPhoto = await saveImage(b.traveler_passport_photo) } catch {} }
+  if (b.traveler_passport_photo) { try { passportPhoto = await saveImage(b.traveler_passport_photo, { private: true }) } catch {} }
   const travelerCode = makeCode('TR')
   await db.prepare(
     `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_departure_date=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, status='assigned', updated_at=now() WHERE id=?`

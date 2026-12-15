@@ -65,6 +65,7 @@ export default function Login() {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
+  const [totpCode, setTotpCode] = useState('')
   const [trackCode, setTrackCode] = useState('')
   const [googleReg, setGoogleReg] = useState('')
   const [googleEmail, setGoogleEmail] = useState('')
@@ -123,7 +124,7 @@ export default function Login() {
   const submitLogin = async (e) => {
     e.preventDefault(); setErr(''); setOk(''); setBusy(true)
     try {
-      const res = await login(identifier, password)
+      const res = await login(identifier, password, totpCode)
       if (res.needs_activation) { setPendingUser(res.user); setCode(['', '', '']); setStep('activate') }
       else nav(homeOf(res.user))
     } catch (e2) { setErr(e2.response?.data?.error || 'حدث خطأ') } finally { setBusy(false) }
@@ -198,16 +199,15 @@ export default function Login() {
             <Field label="البريد الإلكتروني أو رقم الهاتف">
               <input className="input" dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus />
             </Field>
-            {isSecret ? (
-              <div className="small muted center">رمز الإدارة — الدخول مباشرة إلى لوحة التحكم</div>
-            ) : (
-              <Field label="كلمة السر">
-                <div className="pass-wrap">
-                  <input className="input" type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-                  <button type="button" className="eye-btn" onClick={() => setShowPw((v) => !v)} title={showPw ? 'إخفاء' : 'إظهار'}><EyeIcon closed={!showPw} /></button>
-                </div>
-              </Field>
-            )}
+            <Field label="كلمة السر">
+              <div className="pass-wrap">
+                <input className="input" type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" className="eye-btn" onClick={() => setShowPw((v) => !v)} title={showPw ? 'إخفاء' : 'إظهار'}><EyeIcon closed={!showPw} /></button>
+              </div>
+            </Field>
+            <Field label="رمز التحقق (6 أرقام — مطلوب لدخول الإدارة فقط)">
+              <input className="input" dir="ltr" inputMode="numeric" maxLength={6} placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ letterSpacing: 4, textAlign: 'center' }} />
+            </Field>
             <button className="btn primary" style={{ width: '100%' }} disabled={busy}>{btnLabel}</button>
           </form>
 

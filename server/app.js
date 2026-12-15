@@ -2,6 +2,7 @@ import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { db } from './db.js'
+import { requireAuth } from './auth.js'
 import authRouter from './routes/auth.js'
 import adminRouter from './routes/admin.js'
 import directoryRouter from './routes/directory.js'
@@ -48,6 +49,26 @@ app.get('/api/health', async (req, res) => {
     res.json({ ok: true, t: new Date().toISOString() })
   } catch {
     res.json({ ok: false })
+  }
+})
+
+// جلب صورة خاصة (مثل صورة الجواز) — للمستخدم المصرّح له فقط
+app.get('/api/photo/:key', requireAuth, async (req, res) => {
+  const key = String(req.params.key || '')
+  if (!/^[a-f0-9-]+\.(png|jpg|webp|gif)$/i.test(key)) return res.status(400).json({ error: 'مفتاح غير صالح' })
+  const supabaseUrl = process.env.SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SERVICE_KEY
+  if (!supabaseUrl || !serviceKey) return res.status(404).json({ error: 'غير موجود' })
+  try {
+    const r = await fetch(`${supabaseUrl}/storage/v1/object/private/${key}`, { headers: { Authorization: `Bearer ${serviceKey}` } })
+    if (!r.ok) return res.status(404).json({ error: 'غير موجود' })
+    const ext = key.split('.').pop().toLowerCase()
+    const type = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }[ext] || 'image/jpeg'
+    res.setHeader('Content-Type', type)
+    res.setHeader('Cache-Control', 'private, max-age=3600')
+    res.send(Buffer.from(await r.arrayBuffer()))
+  } catch {
+    res.status(404).json({ error: 'غير موجود' })
   }
 })
 

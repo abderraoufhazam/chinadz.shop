@@ -93,9 +93,9 @@ export const PART_ROLES = {
   admin: 'إدارة المنصة'
 }
 
-// تخزين الصور: إن توفرت مفاتيح Supabase Storage نرفع الصورة إليها ونرجع الرابط العام،
-// وإلا (كما الآن) نرجع الصورة base64 لتُخزَّن داخل قاعدة البيانات
-export async function saveImage(dataUrl) {
+// تخزين الصور: الافتراضي دلو عام (photos) يرجع رابطًا عامًا؛
+// مع { private: true } يرفع لدلو خاص (private) ويرجع المفتاح فقط
+export async function saveImage(dataUrl, opts = {}) {
   if (!dataUrl || typeof dataUrl !== 'string') return null
   if (dataUrl.startsWith('http')) return dataUrl
   const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp|gif));base64,(.+)$/)
@@ -104,16 +104,18 @@ export async function saveImage(dataUrl) {
   if (buf.length > 8 * 1024 * 1024) throw new Error('حجم الصورة كبير جدًا (الحد 8 ميغا)')
   const supabaseUrl = process.env.SUPABASE_URL
   const serviceKey = process.env.SUPABASE_SERVICE_KEY
+  const isPrivate = !!opts.private
+  const bucket = isPrivate ? 'private' : 'photos'
   if (supabaseUrl && serviceKey) {
     const ext = m[2] === 'jpeg' ? 'jpg' : m[2]
     const name = `${crypto.randomUUID()}.${ext}`
     try {
-      const r = await fetch(`${supabaseUrl}/storage/v1/object/photos/${name}`, {
+      const r = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${name}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${serviceKey}`, 'Content-Type': m[1] },
         body: buf
       })
-      if (r.ok) return `${supabaseUrl}/storage/v1/object/public/photos/${name}`
+      if (r.ok) return isPrivate ? name : `${supabaseUrl}/storage/v1/object/public/photos/${name}`
     } catch {}
   }
   return dataUrl

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken'
 import crypto from 'node:crypto'
 import { db, audit } from '../db.js'
 import { requireAuth, signToken, invalidateSessions } from '../auth.js'
+import { verifyTotp } from '../totp.js'
 import { hashPassword, verifyPassword, uid, makeCode, saveImage } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
@@ -156,6 +157,15 @@ router.post('/login', async (req, res) => {
     if (secretInput === adminSecret) {
       const admin = await db.prepare("SELECT * FROM users WHERE role='admin'").get()
       if (!admin) return res.status(401).json({ error: 'لا يوجد حساب إدارة' })
+      // عامل ثانٍ (2FA): إن فُعّل، يتطلب رمز تحقق صحيحًا
+      const totpSecret = process.env.ADMIN_TOTP_SECRET
+      if (totpSecret) {
+        const code = String(req.body.code || '').trim()
+        if (!verifyTotp(totpSecret, code)) {
+          await audit(admin, 'auth.admin_2fa_fail', 'login', admin.id, { ip }).catch(() => {})
+          return res.status(401).json({ error: 'رمز التحقق غير صحيح' })
+        }
+      }
       await audit(admin, 'auth.admin_secret', 'login', admin.id, { ip }).catch(() => {})
       return res.json({ token: signToken(admin), user: publicUser(admin) })
     }

@@ -36,8 +36,8 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const login = async (phone, password) => {
-    const r = await api.post('/auth/login', { phone, password })
+  const login = async (phone, password, code) => {
+    const r = await api.post('/auth/login', { phone, password, code: code || undefined })
     localStorage.setItem('chinadz_token', r.data.token)
     if (!r.data.needs_activation) {
       localStorage.setItem('chinadz_user', JSON.stringify(r.data.user))
