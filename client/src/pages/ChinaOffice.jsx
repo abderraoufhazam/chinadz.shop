@@ -45,6 +45,7 @@ export default function ChinaOffice() {
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(50)
   const [totals, setTotals] = useState({ goods: 0, clients: 0, travelers: 0 })
+  const [counts, setCounts] = useState({ all: 0, office: 0, transit: 0, done: 0 })
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [goods, setGoods] = useState(EMPTY_GOODS)
@@ -58,7 +59,7 @@ export default function ChinaOffice() {
 
   const load = () => {
     const params = { q: search || undefined, page, limit }
-    api.get('/shipments', { params }).then((r) => { setList(r.data.shipments || []); setTotals((x) => ({ ...x, goods: r.data.total || 0 })) }).catch(() => {})
+    api.get('/shipments', { params }).then((r) => { setList(r.data.shipments || []); setTotals((x) => ({ ...x, goods: r.data.total || 0 })); setCounts(r.data.counts || { all: 0, office: 0, transit: 0, done: 0 }) }).catch(() => {})
     api.get('/directory/clients', { params }).then((r) => { setClients(r.data.clients || []); setTotals((x) => ({ ...x, clients: r.data.total || 0 })) }).catch(() => {})
     api.get('/directory/travelers', { params }).then((r) => { setTravelers(r.data.travelers || []); setTotals((x) => ({ ...x, travelers: r.data.total || 0 })) }).catch(() => {})
     api.get('/directory/algeria-office').then((r) => setAlgeriaOffices(r.data.offices)).catch(() => {})
@@ -170,10 +171,9 @@ export default function ChinaOffice() {
   const originalRate = Number(goods.original_rate) || 0
   const originalTotal = pieces && originalRate ? pieces * originalRate : 0
 
-  // البحث والفلاتر تتم على الخادم؛ هنا تجميع الفئات على نتائج الصفحة الحالية فقط
+  // البحث والفلاتر تتم على الخادم؛ العدادات من الخادم (الإجمالي، لا الصفحة)
   const groupOf = (s) => (s.status === 'delivered' ? 'done' : (s.allocations || []).length ? 'transit' : 'office')
-  const goodsCounts = { all: list.length, office: 0, transit: 0, done: 0 }
-  for (const s of list) goodsCounts[groupOf(s)]++
+  const goodsCounts = counts
   const goodsShown = goodsFilter === 'all' ? list : list.filter((s) => groupOf(s) === goodsFilter)
 
   const officeName = user?.office?.name || 'ChinaDz'

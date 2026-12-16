@@ -209,7 +209,6 @@ function searchClauses(req) {
     clauses.push('(' + cols.map(c => `${c} ILIKE ?`).join(' OR ') + ')')
     for (let i = 0; i < cols.length; i++) params.push(like)
   }
-  if (req.query.status) { clauses.push('s.status = ?'); params.push(req.query.status) }
   if (req.query.client_id) { clauses.push('s.client_id = ?'); params.push(req.query.client_id) }
   if (req.query.traveler_id) { clauses.push('s.traveler_id = ?'); params.push(req.query.traveler_id) }
   if (req.query.date_from) { clauses.push('s.created_at >= ?'); params.push(req.query.date_from) }
@@ -246,10 +245,21 @@ router.get('/', async (req, res) => {
       const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE s.office_id=? AND ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, req.user.id, req.user.id, ...sc.params, limit, offset)
       return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
     }
-    const where = `s.office_id = ?${sc.sql}`
-    const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.office_id, ...sc.params)).c
-    const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, ...sc.params, limit, offset)
-    return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
+    const statusClause = req.query.status ? ' AND s.status = ?' : ''
+    const statusParams = req.query.status ? [req.query.status] : []
+    const where = `s.office_id = ?${sc.sql}${statusClause}`
+    const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.office_id, ...sc.params, ...statusParams)).c
+    const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, ...sc.params, ...statusParams, limit, offset)
+    // عدادات الحالات الإجمالية (على كل السجلات المطابقة، دون فلتر الحالة) — استعلام مجمّع واحد
+    const counts = (await db.prepare(`
+      SELECT
+        COUNT(*)::int AS all,
+        COUNT(*) FILTER (WHERE s.status='delivered')::int AS done,
+        COUNT(*) FILTER (WHERE s.status<>'delivered' AND EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id=s.id))::int AS transit,
+        COUNT(*) FILTER (WHERE s.status<>'delivered' AND NOT EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id=s.id))::int AS office
+      FROM shipments s WHERE s.office_id = ?${sc.sql}
+    `).get(req.user.office_id, ...sc.params))
+    return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit), counts })
   }
   res.status(403).json({ error: 'لا تملك الصلاحية' })
 })
