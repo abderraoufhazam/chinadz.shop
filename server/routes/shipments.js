@@ -189,32 +189,67 @@ const getOfficeShipment = async (req, res) => {
   return s
 }
 
-router.get('/', async (req, res) => {
-  if (req.user.role === 'traveler') {
-    const rows = await db.prepare('SELECT DISTINCT s.* FROM shipments s LEFT JOIN allocations a ON a.shipment_id = s.id WHERE s.traveler_user_id=? OR a.traveler_user_id=? ORDER BY s.created_at DESC').all(req.user.id, req.user.id)
-    return res.json({ shipments: await shipmentsWithData(req.user, rows) })
+// ===== أدوات البحث والفرز والترقيم =====
+const SORTS = {
+  newest: 's.created_at DESC, s.id DESC',
+  oldest: 's.created_at ASC, s.id ASC',
+  client_name: 's.client_name ASC NULLS LAST, s.id DESC',
+  traveler_name: 's.traveler_name ASC NULLS LAST, s.id DESC',
+  status: 's.status ASC, s.id DESC',
+  updated: 's.updated_at DESC, s.id DESC'
+}
+
+function searchClauses(req) {
+  const clauses = []
+  const params = []
+  const q = String(req.query.q || '').trim()
+  if (q) {
+    const like = `%${q}%`
+    const cols = ['s.code', 's.client_name', 's.client_phone', 's.client_code', 's.traveler_name', 's.traveler_phone', 's.traveler_phone_china', 's.traveler_phone_algeria', 's.description', 's.city_algeria']
+    clauses.push('(' + cols.map(c => `${c} ILIKE ?`).join(' OR ') + ')')
+    for (let i = 0; i < cols.length; i++) params.push(like)
   }
+  if (req.query.status) { clauses.push('s.status = ?'); params.push(req.query.status) }
+  if (req.query.client_id) { clauses.push('s.client_id = ?'); params.push(req.query.client_id) }
+  if (req.query.traveler_id) { clauses.push('s.traveler_id = ?'); params.push(req.query.traveler_id) }
+  if (req.query.date_from) { clauses.push('s.created_at >= ?'); params.push(req.query.date_from) }
+  if (req.query.date_to) { clauses.push('s.created_at <= ?'); params.push(req.query.date_to) }
+  if (req.query.paid_client !== undefined) { clauses.push('s.paid_client = ?'); params.push(req.query.paid_client === '1' ? 1 : 0) }
+  return { sql: clauses.length ? ' AND ' + clauses.join(' AND ') : '', params }
+}
+
+function paging(req) {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
+  const page = Math.max(Number(req.query.page) || 1, 1)
+  return { limit, page, offset: (page - 1) * limit }
+}
+const sortSql = (req) => SORTS[req.query.sort] || SORTS.newest
+
+router.get('/', async (req, res) => {
+  const { limit, page, offset } = paging(req)
+  const sc = searchClauses(req)
+  const orderBy = sortSql(req)
+
+  if (req.user.role === 'traveler') {
+    const where = `(s.traveler_user_id = ? OR EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id = s.id AND a.traveler_user_id = ?))${sc.sql}`
+    const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.id, req.user.id, ...sc.params)).c
+    const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.id, req.user.id, ...sc.params, limit, offset)
+    return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
+  }
+
   if (isOffice(req.user)) {
-    let rows
     if (req.user.branch === 'algeria') {
-      rows = await db.prepare(`
-        SELECT DISTINCT s.* FROM shipments s
-        LEFT JOIN allocations a ON a.shipment_id = s.id
-        WHERE s.office_id=?
-        AND (
-          s.algeria_office_user_id = ?
-          OR a.algeria_office_user_id = ?
-          OR (
-            s.algeria_office_user_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM allocations a2 WHERE a2.shipment_id = s.id AND a2.algeria_office_user_id IS NOT NULL)
-          )
-        )
-        ORDER BY s.created_at DESC
-      `).all(req.user.office_id, req.user.id, req.user.id)
-    } else {
-      rows = await db.prepare('SELECT * FROM shipments WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
+      const where = `(s.algeria_office_user_id = ?
+        OR EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id = s.id AND a.algeria_office_user_id = ?)
+        OR (s.algeria_office_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM allocations a2 WHERE a2.shipment_id = s.id AND a2.algeria_office_user_id IS NOT NULL)))${sc.sql}`
+      const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE s.office_id=? AND ${where}`).get(req.user.office_id, req.user.id, req.user.id, ...sc.params)).c
+      const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE s.office_id=? AND ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, req.user.id, req.user.id, ...sc.params, limit, offset)
+      return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
     }
-    return res.json({ shipments: await shipmentsWithData(req.user, rows) })
+    const where = `s.office_id = ?${sc.sql}`
+    const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.office_id, ...sc.params)).c
+    const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, ...sc.params, limit, offset)
+    return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
   }
   res.status(403).json({ error: 'لا تملك الصلاحية' })
 })

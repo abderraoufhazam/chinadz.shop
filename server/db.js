@@ -246,7 +246,20 @@ const SCHEMA = [
     price_3m DOUBLE PRECISION DEFAULT 0,
     price_6m DOUBLE PRECISION DEFAULT 0,
     price_12m DOUBLE PRECISION DEFAULT 0
-  )`
+  )`,
+  `CREATE TABLE IF NOT EXISTS notification_reads (
+    id TEXT PRIMARY KEY,
+    notification_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    read_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE(notification_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_notification_reads_user ON notification_reads(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_shipments_office_created ON shipments(office_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_shipments_office_status ON shipments(office_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_clients_office_name ON clients(office_id, name)`,
+  `CREATE INDEX IF NOT EXISTS idx_travelers_office_name ON travelers(office_id, name)`,
+  `CREATE INDEX IF NOT EXISTS idx_notifications_office_created ON notifications(office_id, created_at DESC)`
 ]
 
 const MIGRATIONS = [
@@ -287,7 +300,9 @@ const FKS = [
   ['fk_subscriptions_office', 'subscriptions', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_subscriptions_confirmed_by', 'subscriptions', 'confirmed_by', 'users', 'id', 'SET NULL'],
   ['fk_notifications_office', 'notifications', 'office_id', 'offices', 'id', 'CASCADE'],
-  ['fk_notifications_subscription', 'notifications', 'subscription_id', 'subscriptions', 'id', 'SET NULL']
+  ['fk_notifications_subscription', 'notifications', 'subscription_id', 'subscriptions', 'id', 'SET NULL'],
+  ['fk_notification_reads_notification', 'notification_reads', 'notification_id', 'notifications', 'id', 'CASCADE'],
+  ['fk_notification_reads_user', 'notification_reads', 'user_id', 'users', 'id', 'CASCADE']
 ].map(([name, table, col, refTable, refCol, onDelete]) =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
 )

@@ -46,21 +46,45 @@ router.get('/mine', requireAuth, async (req, res) => {
 })
 
 router.get('/notifications', requireAuth, async (req, res) => {
-  if (!req.user.office_id) return res.json({ notifications: [], unread: 0 })
-  const rows = await db.prepare('SELECT * FROM notifications WHERE office_id=? ORDER BY created_at DESC LIMIT 50').all(req.user.office_id)
-  res.json({ notifications: rows, unread: rows.filter((n) => !n.read_at).length })
+  if (!req.user.office_id) return res.json({ notifications: [], unread: 0, total: 0 })
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
+  const page = Math.max(Number(req.query.page) || 1, 1)
+  const offset = (page - 1) * limit
+  const total = (await db.prepare('SELECT COUNT(*)::int c FROM notifications WHERE office_id=?').get(req.user.office_id)).c
+  const rows = await db.prepare(`
+    SELECT n.*, (nr.id IS NOT NULL) AS read
+    FROM notifications n
+    LEFT JOIN notification_reads nr ON nr.notification_id = n.id AND nr.user_id = ?
+    WHERE n.office_id = ?
+    ORDER BY n.created_at DESC
+    LIMIT ? OFFSET ?
+  `).all(req.user.id, req.user.office_id, limit, offset)
+  const unread = (await db.prepare(`
+    SELECT COUNT(*)::int c FROM notifications n
+    LEFT JOIN notification_reads nr ON nr.notification_id = n.id AND nr.user_id = ?
+    WHERE n.office_id = ? AND nr.id IS NULL
+  `).get(req.user.id, req.user.office_id)).c
+  res.json({ notifications: rows, unread, total })
 })
 
 router.post('/notifications/:id/read', requireAuth, async (req, res) => {
   const n = await db.prepare('SELECT * FROM notifications WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!n) return res.status(404).json({ error: 'غير موجود' })
-  await db.prepare('UPDATE notifications SET read_at=now() WHERE id=?').run(n.id)
+  await db.prepare('INSERT INTO notification_reads (id, notification_id, user_id) VALUES (?,?,?) ON CONFLICT (notification_id, user_id) DO NOTHING')
+    .run(uid(), n.id, req.user.id)
   res.json({ ok: true })
 })
 
 router.post('/notifications/read-all', requireAuth, async (req, res) => {
-  await db.prepare('UPDATE notifications SET read_at=now() WHERE office_id=? AND read_at IS NULL').run(req.user.office_id)
-  res.json({ ok: true })
+  const unread = await db.prepare(`
+    SELECT n.id FROM notifications n
+    LEFT JOIN notification_reads nr ON nr.notification_id = n.id AND nr.user_id = ?
+    WHERE n.office_id = ? AND nr.id IS NULL
+  `).all(req.user.id, req.user.office_id)
+  for (const n of unread) {
+    await db.prepare('INSERT INTO notification_reads (id, notification_id, user_id) VALUES (?,?,?) ON CONFLICT (notification_id, user_id) DO NOTHING').run(uid(), n.id, req.user.id)
+  }
+  res.json({ ok: true, marked: unread.length })
 })
 
 // ===== الإدارة: الإحصاءات =====

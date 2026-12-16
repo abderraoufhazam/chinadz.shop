@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import api from '../api'
 import { useAuth } from '../AuthContext'
 import { Badge, Card, Empty, ErrorBox, Field, Menu, Modal, SuccessBox, fmt } from '../components/ui'
+import Pagination from '../components/Pagination'
 import ShipmentTable from '../components/ShipmentTable'
 import StageTracker from '../components/StageTracker'
 import ShipmentTracking from '../components/ShipmentTracking'
@@ -39,7 +40,11 @@ export default function ChinaOffice() {
   const [goodsEdit, setGoodsEdit] = useState(null)
   const [allocFor, setAllocFor] = useState(null)
   const [goodsFilter, setGoodsFilter] = useState('all')
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(50)
+  const [totals, setTotals] = useState({ goods: 0, clients: 0, travelers: 0 })
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [goods, setGoods] = useState(EMPTY_GOODS)
@@ -52,12 +57,16 @@ export default function ChinaOffice() {
   const [aoForm, setAoForm] = useState({ name: '', password: '' })
 
   const load = () => {
-    api.get('/shipments').then((r) => setList(r.data.shipments)).catch(() => {})
-    api.get('/directory/clients').then((r) => setClients(r.data.clients)).catch(() => {})
-    api.get('/directory/travelers').then((r) => setTravelers(r.data.travelers)).catch(() => {})
+    const params = { q: search || undefined, page, limit }
+    api.get('/shipments', { params }).then((r) => { setList(r.data.shipments || []); setTotals((x) => ({ ...x, goods: r.data.total || 0 })) }).catch(() => {})
+    api.get('/directory/clients', { params }).then((r) => { setClients(r.data.clients || []); setTotals((x) => ({ ...x, clients: r.data.total || 0 })) }).catch(() => {})
+    api.get('/directory/travelers', { params }).then((r) => { setTravelers(r.data.travelers || []); setTotals((x) => ({ ...x, travelers: r.data.total || 0 })) }).catch(() => {})
     api.get('/directory/algeria-office').then((r) => setAlgeriaOffices(r.data.offices)).catch(() => {})
   }
-  useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [])
+  useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [search, page, limit])
+
+  // Debounce البحث (400ms)
+  useEffect(() => { const t = setTimeout(() => { setSearch(searchInput); setPage(1) }, 400); return () => clearTimeout(t) }, [searchInput])
 
   const onTravPassport = (e) => {
     const f = e.target.files[0]
@@ -161,17 +170,11 @@ export default function ChinaOffice() {
   const originalRate = Number(goods.original_rate) || 0
   const originalTotal = pieces && originalRate ? pieces * originalRate : 0
 
-  const q = search.trim().toLowerCase()
-  const norm = (v) => String(v ?? '').toLowerCase()
-  const match = (vals) => !q || vals.some((v) => norm(v).includes(q))
-  const filteredGoods = list.filter((s) => match([s.code, s.description, s.client_name, s.client_phone, s.traveler_code, s.traveler_name]))
-  const filteredClients = clients.filter((c) => match([c.name, c.phone, c.code, c.national_id]))
-  const filteredTravelers = travelers.filter((t) => match([t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune]))
-
+  // البحث والفلاتر تتم على الخادم؛ هنا تجميع الفئات على نتائج الصفحة الحالية فقط
   const groupOf = (s) => (s.status === 'delivered' ? 'done' : (s.allocations || []).length ? 'transit' : 'office')
-  const goodsCounts = { all: filteredGoods.length, office: 0, transit: 0, done: 0 }
-  for (const s of filteredGoods) goodsCounts[groupOf(s)]++
-  const goodsShown = goodsFilter === 'all' ? filteredGoods : filteredGoods.filter((s) => groupOf(s) === goodsFilter)
+  const goodsCounts = { all: list.length, office: 0, transit: 0, done: 0 }
+  for (const s of list) goodsCounts[groupOf(s)]++
+  const goodsShown = goodsFilter === 'all' ? list : list.filter((s) => groupOf(s) === goodsFilter)
 
   const officeName = user?.office?.name || 'ChinaDz'
   const downloadSummary = () => {
@@ -299,10 +302,10 @@ export default function ChinaOffice() {
               <input
                 className="input search-input"
                 placeholder="🔍 بحث بالاسم، الهاتف، الكود، أو اسم السلعة…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
               />
-              {search && <button className="btn sm ghost-icon" onClick={() => setSearch('')} title="مسح البحث">✕</button>}
+              {searchInput && <button className="btn sm ghost-icon" onClick={() => setSearchInput('')} title="مسح البحث">✕</button>}
             </div>
           )}
 
@@ -318,17 +321,18 @@ export default function ChinaOffice() {
           <Card>
             {goodsShown.length === 0 ? <Empty text="لا سلع في هذه الفئة" /> : <ShipmentTable rows={goodsShown} actions={actions} codeActions={codeActions} onRowClick={(s) => setDetailsFor(s)} />}
           </Card>
+          <Pagination page={page} pages={Math.max(Math.ceil(totals.goods / limit), 1)} total={totals.goods} limit={limit} onPage={setPage} onLimit={setLimit} />
         </>
       )}
 
       {tab === 'clients' && (
         <>
           <Card>
-            {filteredClients.length === 0 ? <Empty text={q ? 'لا نتائج مطابقة' : 'لا زبائن بعد'} /> : (
+            {clients.length === 0 ? <Empty text={search ? 'لا نتائج مطابقة' : 'لا زبائن بعد'} /> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>رقم التعريف</th><th>الولاية</th><th>البلدية</th><th></th></tr></thead>
                 <tbody>
-                  {filteredClients.map((c) => (
+                  {clients.map((c) => (
                     <tr key={c.id}>
                       <td><Badge color="blue" dir="ltr">{c.code}</Badge></td>
                       <td><b>{c.name}</b></td>
@@ -346,17 +350,18 @@ export default function ChinaOffice() {
               </table></div>
             )}
           </Card>
+          <Pagination page={page} pages={Math.max(Math.ceil(totals.clients / limit), 1)} total={totals.clients} limit={limit} onPage={setPage} onLimit={setLimit} />
         </>
       )}
 
       {tab === 'travelers' && (
         <>
           <Card>
-            {filteredTravelers.length === 0 ? <Empty text={q ? 'لا نتائج مطابقة' : 'لا مسافرين بعد'} /> : (
+            {travelers.length === 0 ? <Empty text={search ? 'لا نتائج مطابقة' : 'لا مسافرين بعد'} /> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>الاسم</th><th>هاتف الصين</th><th>هاتف الجزائر</th><th>الجواز</th><th>الولاية</th><th>البلدية</th><th>الحي</th><th></th></tr></thead>
                 <tbody>
-                  {filteredTravelers.map((t) => (
+                  {travelers.map((t) => (
                     <tr key={t.id}>
                       <td><b>{t.name}</b></td>
                       <td dir="ltr">{t.phone_china || '—'}</td>
@@ -375,6 +380,7 @@ export default function ChinaOffice() {
               </table></div>
             )}
           </Card>
+          <Pagination page={page} pages={Math.max(Math.ceil(totals.travelers / limit), 1)} total={totals.travelers} limit={limit} onPage={setPage} onLimit={setLimit} />
         </>
       )}
 

@@ -26,7 +26,7 @@ export default function NotificationsBell() {
           {items.length === 0
             ? <div className="small muted" style={{ padding: '1rem', textAlign: 'center' }}>لا إشعارات</div>
             : items.map((n) => (
-              <div key={n.id} className={`notif-item ${n.read_at ? '' : 'unread'}`} onClick={() => markRead(n.id)}>
+              <div key={n.id} className={`notif-item ${n.read ? '' : 'unread'}`} onClick={() => markRead(n.id)}>
                 <div className="notif-title">{n.title}</div>
                 <div className="small muted">{n.body}</div>
                 <div className="small muted" dir="ltr">{new Date(n.created_at).toLocaleString()}</div>

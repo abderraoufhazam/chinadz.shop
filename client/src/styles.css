@@ -551,3 +551,11 @@ tr:last-child td { border-bottom: none; }
 .plan-discount { display: inline-block; margin-top: 0.3rem; background: #dcfce7; color: #15803d; font-weight: 700; font-size: 0.72rem; padding: 0.1rem 0.5rem; border-radius: 999px; }
 .plan-special { display: inline-block; background: #fef3c7; color: #b45309; font-weight: 700; font-size: 0.7rem; padding: 0.12rem 0.55rem; border-radius: 999px; margin-bottom: 0.3rem; }
 @media (max-width: 560px) { .plan-grid { grid-template-columns: 1fr; } }
+
+/* ===== Pagination ===== */
+.pagination { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.9rem; flex-wrap: wrap; }
+.pagination.single { justify-content: flex-start; }
+.pg-info { color: #667085; font-size: 0.85rem; }
+.pg-controls { display: flex; align-items: center; gap: 0.5rem; }
+.pg-controls .input { width: auto; padding: 0.3rem 0.55rem; font-size: 0.85rem; }
+.pg-controls .btn[disabled] { opacity: 0.5; cursor: not-allowed; }

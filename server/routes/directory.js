@@ -12,8 +12,29 @@ const isChinaOffice = (u) => u.branch !== 'algeria'
 
 // ===== الزبائن =====
 router.get('/clients', async (req, res) => {
-  const rows = await db.prepare('SELECT * FROM clients WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
-  res.json({ clients: rows })
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
+  const page = Math.max(Number(req.query.page) || 1, 1)
+  const offset = (page - 1) * limit
+  const q = String(req.query.q || '').trim()
+  const clauses = ['c.office_id = ?']
+  const params = [req.user.office_id]
+  if (q) {
+    clauses.push('(c.name ILIKE ? OR c.phone ILIKE ? OR c.code ILIKE ? OR c.national_id ILIKE ?)')
+    const like = `%${q}%`
+    params.push(like, like, like, like)
+  }
+  const where = clauses.join(' AND ')
+  const orderBy = req.query.sort === 'name' ? 'c.name ASC NULLS LAST, c.id DESC' : req.query.sort === 'oldest' ? 'c.created_at ASC, c.id DESC' : 'c.created_at DESC, c.id DESC'
+  const total = (await db.prepare(`SELECT COUNT(DISTINCT c.id)::int c FROM clients c LEFT JOIN shipments s ON s.client_id = c.id WHERE ${where}`).get(...params)).c
+  const rows = await db.prepare(`
+    SELECT c.*, COUNT(s.id)::int AS shipment_count
+    FROM clients c LEFT JOIN shipments s ON s.client_id = c.id
+    WHERE ${where}
+    GROUP BY c.id
+    ORDER BY ${orderBy}
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, offset)
+  res.json({ clients: rows, total, page, limit, pages: Math.ceil(total / limit) })
 })
 
 router.post('/clients', async (req, res) => {
@@ -43,8 +64,29 @@ router.delete('/clients/:id', async (req, res) => {
 
 // ===== المسافرون =====
 router.get('/travelers', async (req, res) => {
-  const rows = await db.prepare('SELECT * FROM travelers WHERE office_id=? ORDER BY created_at DESC').all(req.user.office_id)
-  res.json({ travelers: rows })
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
+  const page = Math.max(Number(req.query.page) || 1, 1)
+  const offset = (page - 1) * limit
+  const q = String(req.query.q || '').trim()
+  const clauses = ['t.office_id = ?']
+  const params = [req.user.office_id]
+  if (q) {
+    clauses.push('(t.name ILIKE ? OR t.phone_china ILIKE ? OR t.phone_algeria ILIKE ? OR t.passport ILIKE ?)')
+    const like = `%${q}%`
+    params.push(like, like, like, like)
+  }
+  const where = clauses.join(' AND ')
+  const orderBy = req.query.sort === 'name' ? 't.name ASC NULLS LAST, t.id DESC' : req.query.sort === 'oldest' ? 't.created_at ASC, t.id DESC' : 't.created_at DESC, t.id DESC'
+  const total = (await db.prepare(`SELECT COUNT(DISTINCT t.id)::int c FROM travelers t LEFT JOIN allocations a ON a.traveler_id = t.id WHERE ${where}`).get(...params)).c
+  const rows = await db.prepare(`
+    SELECT t.*, COUNT(a.id)::int AS allocation_count
+    FROM travelers t LEFT JOIN allocations a ON a.traveler_id = t.id
+    WHERE ${where}
+    GROUP BY t.id
+    ORDER BY ${orderBy}
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, offset)
+  res.json({ travelers: rows, total, page, limit, pages: Math.ceil(total / limit) })
 })
 
 router.get('/traveler-lookup', async (req, res) => {
