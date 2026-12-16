@@ -5,7 +5,7 @@ import { ErrorBox, Field, Modal, SuccessBox } from './ui'
 import { buildSummaryHtml, downloadFile } from '../report'
 
 export default function Settings({ onClose }) {
-  const { user, setUser } = useAuth()
+  const { user, setUser, sub } = useAuth()
   const isOffice = user?.role === 'manager' || user?.role === 'staff'
   const canChina = ['china', 'all'].includes(user?.branch)
   const isChinaOffice = isOffice && canChina
@@ -19,6 +19,16 @@ export default function Settings({ onClose }) {
   const [newPhone, setNewPhone] = useState('')
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
+  const [renewMonths, setRenewMonths] = useState(3)
+  const [renewBusy, setRenewBusy] = useState(false)
+
+  const submitRenew = async () => {
+    setErr(''); setOk(''); setRenewBusy(true)
+    try {
+      const r = await api.post('/subscriptions/renew', { months: renewMonths })
+      setOk(r.data.message || 'تم إرسال طلب التجديد')
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') } finally { setRenewBusy(false) }
+  }
 
   const refreshMe = async () => {
     const me = await api.get('/auth/me')
@@ -133,6 +143,28 @@ export default function Settings({ onClose }) {
           <div className="small muted mb">اترك الحقول الفارغة كما هي — لن يتغيّر شيء غير ما تملؤه.</div>
           <button className="btn primary">✅ تأكيد التغييرات</button>
         </form>
+      )}
+
+      {isChinaOffice && (
+        <div className="detail-box mt">
+          <h3 className="detail-title">🔄 تجديد الاشتراك</h3>
+          {sub?.subscription && (
+            <div className="small muted mb">
+              اشتراكك الحالي: <b>{sub.subscription.plan_label || (sub.subscription.plan_months + ' شهر')}</b> — ينتهي <b dir="ltr">{sub.subscription.end_date ? new Date(sub.subscription.end_date).toLocaleDateString() : '—'}</b>
+            </div>
+          )}
+          <div className="flex" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <Field label="مدة الاشتراك الجديد">
+              <select className="input" value={renewMonths} onChange={(e) => setRenewMonths(Number(e.target.value))}>
+                <option value={3}>3 أشهر</option>
+                <option value={6}>6 أشهر</option>
+                <option value={12}>سنة كاملة (12 شهرًا)</option>
+              </select>
+            </Field>
+            <button className="btn primary" onClick={submitRenew} disabled={renewBusy}>{renewBusy ? 'انتظار…' : 'طلب التجديد'}</button>
+          </div>
+          <div className="small muted mt">عند التجديد قبل انتهاء اشتراكك، تُضاف المدة الجديدة بعد نهاية الحالية (لا تخسر الأيام المتبقية). بعد إرسال الطلب، سيفعّله المدير بعد استلام الدفع.</div>
+        </div>
       )}
 
       {isChinaOffice && (

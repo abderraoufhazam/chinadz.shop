@@ -147,4 +147,43 @@ router.post('/subscriptions/:id/cancel', requireAuth, requireRole('admin'), asyn
   res.json({ ok: true })
 })
 
+// ===== المكتب: طلب تجديد الاشتراك (ذاتيًا) =====
+router.post('/renew', requireAuth, async (req, res) => {
+  if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'خاص بالمكتب الصيني' })
+  const months = Number(req.body.months)
+  if (![3, 6, 12].includes(months)) return res.status(400).json({ error: 'اختر المدة (3 أو 6 أو 12 شهرًا)' })
+  const id = uid()
+  await db.prepare('INSERT INTO subscriptions (id, office_id, plan_months, plan_label, status) VALUES (?,?,?,?,?)')
+    .run(id, req.user.office_id, months, PLAN_LABELS[months], 'pending')
+  await audit(req.user, 'subscription.renew_request', 'office', req.user.office_id, { months })
+  res.json({ ok: true, message: 'تم إرسال طلب التجديد — سيفعّله المدير بعد استلام الدفع' })
+})
+
+// ===== الإدارة: طلبات التجديد المعلّقة =====
+router.get('/pending', requireAuth, requireRole('admin'), async (req, res) => {
+  const rows = await db.prepare("SELECT s.*, o.name AS office_name FROM subscriptions s JOIN offices o ON o.id=s.office_id WHERE s.status='pending' ORDER BY s.created_at DESC").all()
+  res.json({ requests: rows })
+})
+
+// ===== الإدارة: تأكيد طلب التجديد (مع بيانات الدفع + التكديس) =====
+router.post('/requests/:id/approve', requireAuth, requireRole('admin'), async (req, res) => {
+  const s = await db.prepare("SELECT * FROM subscriptions WHERE id=? AND status='pending'").get(req.params.id)
+  if (!s) return res.status(404).json({ error: 'الطلب غير موجود' })
+  const method = req.body.payment_method
+  if (!PAYMENT_METHODS.includes(method)) return res.status(400).json({ error: 'اختر طريقة الدفع' })
+  const amount = Number(req.body.amount_paid) || 0
+  const currency = String(req.body.currency || 'DZD')
+  const reference = req.body.reference ? String(req.body.reference) : null
+  // التكديس: إن كان هناك اشتراك نشط، تبدأ المدة بعد نهايته (لا خسارة أيام)
+  const latest = await latestSubscription(s.office_id)
+  const startIso = (latest && new Date(latest.end_date).getTime() > Date.now())
+    ? latest.end_date
+    : new Date().toISOString()
+  const endIso = addMonths(startIso, s.plan_months)
+  await db.prepare("UPDATE subscriptions SET payment_method=?, amount_paid=?, currency=?, reference=?, paid_at=?, start_date=?, end_date=?, status='active', confirmed_by=? WHERE id=?")
+    .run(method, round2(amount), currency, reference, new Date().toISOString(), startIso, endIso, req.user.id, s.id)
+  await audit(req.user, 'subscription.approve_renewal', 'subscription', s.id, { method, amount, start: startIso, end: endIso })
+  res.json({ subscription: await db.prepare('SELECT * FROM subscriptions WHERE id=?').get(s.id) })
+})
+
 export default router

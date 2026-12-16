@@ -27,11 +27,14 @@ export default function AdminSubscriptions() {
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [activating, setActivating] = useState(null)
+  const [pending, setPending] = useState([])
+  const [approving, setApproving] = useState(null)
 
   const load = () => {
     api.get('/subscriptions/overview').then((r) => setOv(r.data)).catch(() => {})
     api.get('/subscriptions/offices').then((r) => setOffices(r.data.offices || [])).catch(() => {})
     api.get('/subscriptions/settings').then((r) => setSettings(r.data.settings || {})).catch(() => {})
+    api.get('/subscriptions/pending').then((r) => setPending(r.data.requests || [])).catch(() => {})
   }
   useEffect(() => { load() }, [])
 
@@ -95,6 +98,24 @@ export default function AdminSubscriptions() {
               <Stat label="تنتهي خلال 7 أيام" value={ov.expiring_7d} color="amber" />
               <Stat label="إجمالي الإيرادات" value={fmt(ov.total_revenue)} color="green" />
             </div>
+          )}
+          {pending.length > 0 && (
+            <Card style={{ marginBottom: '0.8rem' }}>
+              <h2>🔔 طلبات تجديد بانتظار التأكيد ({pending.length})</h2>
+              <div className="table-wrap"><table>
+                <thead><tr><th>المكتب</th><th>المدة المطلوبة</th><th>تاريخ الطلب</th><th></th></tr></thead>
+                <tbody>
+                  {pending.map((r) => (
+                    <tr key={r.id}>
+                      <td><b>{r.office_name || '—'}</b></td>
+                      <td>{r.plan_label || (r.plan_months + ' شهر')}</td>
+                      <td dir="ltr">{fmtDate(r.created_at)}</td>
+                      <td><button className="btn sm primary" onClick={() => setApproving(r)}>تأكيد الدفع</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </Card>
           )}
           <div className="flex mb" style={{ gap: 8, flexWrap: 'wrap' }}>
             <input className="input" style={{ maxWidth: 260 }} placeholder="بحث باسم المكتب أو صاحبه…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -168,7 +189,50 @@ export default function AdminSubscriptions() {
       {activating && (
         <ActivateModal office={activating.office} settings={settings} onClose={() => setActivating(null)} onDone={() => { setActivating(null); openDetail(activating.office); load() }} />
       )}
+
+      {approving && (
+        <ApproveModal request={approving} onClose={() => setApproving(null)} onDone={() => { setApproving(null); load() }} />
+      )}
     </div>
+  )
+}
+
+function ApproveModal({ request, onClose, onDone }) {
+  const [method, setMethod] = useState('cash')
+  const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState('DZD')
+  const [reference, setReference] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e) => {
+    e.preventDefault(); setErr(''); setBusy(true)
+    try {
+      await api.post('/subscriptions/requests/' + request.id + '/approve', { payment_method: method, amount_paid: amount, currency, reference })
+      onDone()
+    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') } finally { setBusy(false) }
+  }
+  return (
+    <Modal title={`تأكيد تجديد — ${request.office_name || ''}`} onClose={onClose}>
+      <ErrorBox>{err}</ErrorBox>
+      <div className="small muted mb">المدة المطلوبة: <b>{request.plan_label || (request.plan_months + ' شهر')}</b></div>
+      <form onSubmit={submit}>
+        <Field label="طريقة الدفع">
+          <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {PAY_OPTS.map((p) => <option key={p.v} value={p.v}>{p.l}</option>)}
+          </select>
+        </Field>
+        <div className="row">
+          <Field label="المبلغ المدفوع"><input className="input" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="العملة"><input className="input" value={currency} onChange={(e) => setCurrency(e.target.value)} /></Field>
+        </div>
+        <Field label="رقم المرجع (اختياري)"><input className="input" dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
+        <div className="small muted mb">عند التأكيد تُفعّل المدة الجديدة تلقائيًا: تُضاف بعد الحالية إن كانت نشطة، أو تبدأ الآن إن كانت منتهية.</div>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onClose}>إلغاء</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'انتظار…' : 'تأكيد الدفع والتفعيل'}</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
