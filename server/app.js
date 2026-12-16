@@ -57,10 +57,19 @@ app.get('/api/health', async (req, res) => {
   }
 })
 
-// جلب صورة خاصة (مثل صورة الجواز) — للمستخدم المصرّح له فقط
+// جلب صورة خاصة (مثل صورة الجواز) — للمصرّح له فقط (صاحب المكتب أو المسافر نفسه)
 app.get('/api/photo/:key', requireAuth, async (req, res) => {
   const key = String(req.params.key || '')
   if (!/^[a-f0-9-]+\.(png|jpg|webp|gif)$/i.test(key)) return res.status(400).json({ error: 'مفتاح غير صالح' })
+  // التحقق من الملكية: الصورة تخص مكتب المستخدم أو المسافر نفسه (أو الإدارة)
+  const t = await db.prepare('SELECT office_id, traveler_user_id FROM travelers WHERE passport_photo=?').get(key)
+  const s = t ? null : await db.prepare('SELECT office_id, traveler_user_id FROM shipments WHERE traveler_passport_photo=?').get(key)
+  const owner = t || s
+  if (!owner) return res.status(404).json({ error: 'غير موجود' })
+  const allowed = req.user.role === 'admin'
+    || (req.user.office_id && owner.office_id === req.user.office_id)
+    || (req.user.role === 'traveler' && owner.traveler_user_id === req.user.id)
+  if (!allowed) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const supabaseUrl = process.env.SUPABASE_URL
   const serviceKey = process.env.SUPABASE_SERVICE_KEY
   if (!supabaseUrl || !serviceKey) return res.status(404).json({ error: 'غير موجود' })

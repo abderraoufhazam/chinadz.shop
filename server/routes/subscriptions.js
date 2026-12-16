@@ -154,6 +154,9 @@ router.post('/renew', requireAuth, async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'خاص بالمكتب الصيني' })
   const months = Number(req.body.months)
   if (![3, 6, 12].includes(months)) return res.status(400).json({ error: 'اختر المدة (3 أو 6 أو 12 شهرًا)' })
+  // منع تكرار طلب تجديد معلّق
+  const existing = await db.prepare("SELECT * FROM subscriptions WHERE office_id=? AND status='pending'").get(req.user.office_id)
+  if (existing) return res.status(409).json({ error: 'لديك طلب تجديد معلّق بالفعل — بانتظار تأكيد المدير' })
   const id = uid()
   await db.prepare('INSERT INTO subscriptions (id, office_id, plan_months, plan_label, status) VALUES (?,?,?,?,?)')
     .run(id, req.user.office_id, months, PLAN_LABELS[months], 'pending')
