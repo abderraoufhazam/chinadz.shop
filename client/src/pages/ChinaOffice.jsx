@@ -9,6 +9,7 @@ import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
 import Allocations from '../components/Allocations'
+import SubscriptionInfo from '../components/SubscriptionInfo'
 import { buildSummaryHtml, buildBackupJson, downloadFile } from '../report'
 
 const EMPTY_GOODS = { client_code: '', description: '', pieces: '', weight_per_piece: '', client_mode: 'per_piece', client_rate: '', original_rate: '' }
@@ -234,6 +235,7 @@ export default function ChinaOffice() {
               : <div className="side-logo-fallback">CD</div>}
             <div className="side-logo-name">{user?.office?.name || 'ChinaDz'}</div>
           </div>
+          <SubscriptionInfo />
         </aside>
 
         <main className="content">
