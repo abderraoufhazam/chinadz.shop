@@ -86,7 +86,8 @@ export default function Login() {
   const nav = useNavigate()
 
   const homeOf = (u) => u.role === 'admin' ? '/admin' : u.role === 'traveler' ? '/traveler' : (u.branch === 'algeria' ? '/algeria' : '/china')
-  const isSecret = view === 'login' && identifier.trim().toLowerCase() === 'mepirf'
+  // يظهر حقل رمز التحقق فقط عند كتابة معرف ليس بريدًا ولا رقم هاتف (كلمة سر الإدارة)
+  const showAdminCode = view === 'login' && !!identifier.trim() && !identifier.includes('@') && !/^\+?[\d\s-]{7,}$/.test(identifier.trim())
   const pickType = (t) => { setAccType(t); setRegStep(1); setErr(''); setOk('') }
   const gotoLogin = () => { setView('login'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
   const gotoRegister = () => { setView('register'); setRegStep(1); setAccType('traveler'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
@@ -183,7 +184,7 @@ export default function Login() {
   }
 
   const btnLabel = busy ? 'انتظار…'
-    : view === 'login' ? (isSecret ? 'دخول إلى لوحة التحكم' : 'دخول')
+    : view === 'login' ? (showAdminCode ? 'دخول إلى لوحة التحكم' : 'دخول')
     : (!googleReg && regStep === 1) ? 'متابعة'
     : accType === 'traveler' ? 'إنشاء الحساب'
     : 'إرسال طلب التسجيل'
@@ -205,9 +206,11 @@ export default function Login() {
                 <button type="button" className="eye-btn" onClick={() => setShowPw((v) => !v)} title={showPw ? 'إخفاء' : 'إظهار'}><EyeIcon closed={!showPw} /></button>
               </div>
             </Field>
-            <Field label="رمز التحقق (6 أرقام — مطلوب لدخول الإدارة فقط)">
-              <input className="input" dir="ltr" inputMode="numeric" maxLength={6} placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ letterSpacing: 4, textAlign: 'center' }} />
-            </Field>
+            {showAdminCode && (
+              <Field label="رمز التحقق (6 أرقام)">
+                <input className="input" dir="ltr" inputMode="numeric" maxLength={6} placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ letterSpacing: 4, textAlign: 'center' }} />
+              </Field>
+            )}
             <button className="btn primary" style={{ width: '100%' }} disabled={busy}>{btnLabel}</button>
           </form>
 
