@@ -12,6 +12,7 @@ import pg from 'pg'
 import fs from 'node:fs'
 import path from 'node:path'
 import { encrypt, gzip, sha256, getKey, loadEnv } from './backup-util.mjs'
+import { uploadToR2, r2Retention } from './r2.mjs'
 
 loadEnv()
 
@@ -168,13 +169,34 @@ async function main() {
     fs.mkdirSync(BACKUP_DIR, { recursive: true })
     fs.writeFileSync(filePath, enc)
 
+    // الرفع إلى Cloudflare R2 (إن كانت المتغيرات مضبوطة) — المفتاح لا يُرفع أبدًا
+    let upload = { status: 'skipped', reason: 'R2 غير مكوّن' }
+    const r2creds = {
+      endpoint: process.env.R2_ENDPOINT, bucket: process.env.R2_BUCKET,
+      R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY
+    }
+    const r2Ready = r2creds.endpoint && r2creds.bucket && r2creds.R2_ACCESS_KEY_ID && r2creds.R2_SECRET_ACCESS_KEY
+    if (r2Ready) {
+      try {
+        const key = `${type}/${name}`
+        await uploadToR2({ endpoint: r2creds.endpoint, bucket: r2creds.bucket, key, body: enc }, r2creds)
+        const removed = await r2Retention({ endpoint: r2creds.endpoint, bucket: r2creds.bucket }, r2creds)
+        upload = { status: 'uploaded', bucket: r2creds.bucket, key, retention_removed: removed }
+        console.log(`   ☁️ رُفعت إلى R2: ${r2creds.bucket}/${key} (حُذف ${removed} زائد)`)
+      } catch (e) {
+        upload = { status: 'upload_failed', reason: String(e.message || e) }
+        console.warn('   ⚠️ فشل رفع R2:', upload.reason)
+      }
+    }
+
     const meta = {
       type, created_at: new Date().toISOString(), file: name,
       size_bytes: enc.length, sha256: sha256(enc),
       tables: schema.tables.length,
       rows: Object.values(data).reduce((s, a) => s + a.length, 0),
       photos: storage.photos?.files?.length || 0,
-      private: storage.private?.files?.length || 0
+      private: storage.private?.files?.length || 0,
+      upload
     }
     fs.writeFileSync(filePath + '.meta.json', JSON.stringify(meta, null, 2))
 

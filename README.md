@@ -41,15 +41,18 @@ vercel.json           # إعدادات Vercel + الـ Crons
 - عزل المكاتب عبر `office_id` في كل استعلامات الخادم؛ والمسارات محمية بـ `requireAuth` + `requireRole` + `requireActiveSubscription`.
 
 ## النسخ الاحتياطي والاستعادة (خارج Supabase)
-- `node scripts/backup.mjs` — يصدّر **قاعدة البيانات كاملة (المخطط + البيانات)** و**ملفات Storage** (photos + private)، يضغط ويشفّر (AES-256-GCM) ويحفظ نسخة `.enc` في `BACKUP_DIR`.
-- مفتاح التشفير: ملف خارجي `BACKUP_KEY_FILE` (لا يُرفع إلى Git). **احتفظ بنسخة من هذا المفتاح خارج جهازك وخارج التخزين السحابي.**
-- `node scripts/restore.mjs <backup.enc> [--schema=name]` — يفك التشفير ويستعيد.
+- `node scripts/backup.mjs` — يصدّر **قاعدة البيانات كاملة (المخطط + البيانات، بما فيها password_hash)** و**ملفات Storage** (photos + private)، يضغط ويشفّر (AES-256-GCM) ويحفظ نسخة `.enc` في `BACKUP_DIR`.
+- **التخزين السحابي Cloudflare R2 (اختياري)**: عند ضبط `R2_ENDPOINT` و`R2_BUCKET` و`R2_ACCESS_KEY_ID` و`R2_SECRET_ACCESS_KEY`، تُرفع النسخة تلقائيًا بعد تشفيرها محليًا (المفتاح لا يُرفع أبدًا) مع سياسة الاحتفاظ (30/12/12).
+- `node scripts/restore.mjs <backup.enc> [--schema=name]` — يفك التشفير ويستعيد (المخطط + البيانات + القيود + المفاتيح الخارجية + التسلسلات).
 - `node scripts/backup-test.mjs` — اختبار دورة كاملة (نسخ → فك تشفير → استعادة لمخطط منفصل `v2_restore_test` → مقارنة → تنظيف).
+- `node scripts/storage-verify.mjs` — التحقق من سلامة محتوى ملفات Storage بمقارنة SHA-256 مع المصدر الحي.
+- مفتاح التشفير: ملف خارجي `BACKUP_KEY_FILE` (لا يُرفع إلى Git أو R2). **احتفظ بنسخة من هذا المفتاح خارج جهازك وخارج التخزين السحابي.**
 - سياسة الاحتفاظ: 30 يومية + 12 أسبوعية + 12 شهرية.
-- الجدولة اليومية: أنشئ مهمة Windows Task Scheduler بالأمر (في طرفية خارج بيئة التشغيل):
+- الجدولة اليومية (ساعة 03:30 صباحًا): شغّل مرة واحدة في موجه أوامر خارج بيئة التشغيل:
   ```
-  schtasks /Create /TN "ChinaDzBackup" /TR "\"<node.exe>\" \"<المسار>\chinadz\scripts\backup.mjs\"" /SC DAILY /ST 03:30 /F
+  schtasks /Create /TN "ChinaDzBackup" /TR "\"C:\Users\user\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe\" \"C:\Users\user\Documents\deepseek-harness\default-workspace\chinadz\scripts\backup.mjs\"" /SC DAILY /ST 03:30 /F
   ```
+  آخر نسخة ناجحة: اقرأ `chinadz-backups\backup-log.json` (أول سجل بحالة `success`).
 - النسخ الاحتياطي اليدوي من لوحة الإدارة: `GET /api/admin/backup` (يشمل كل الجداول، ويستبعد `password_hash`).
 
 ## الـ Crons (Vercel)
