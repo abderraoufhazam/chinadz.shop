@@ -7,6 +7,7 @@ import BusinessSummary from './BusinessSummary'
 import Settings from './Settings'
 import SubscriptionCountdown from './SubscriptionCountdown'
 import NotificationsBell from './NotificationsBell'
+import FullscreenButton from './FullscreenButton'
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -42,6 +43,7 @@ export default function Layout() {
         <div className="spacer" />
         {canChina && isOffice && <SubscriptionCountdown />}
         {canChina && isOffice && <NotificationsBell />}
+        {canChina && isOffice && <FullscreenButton />}
         {isOffice && <button className="btn ghost sm" onClick={() => setShowSummary(true)} title="ملخص الأعمال والربح الصافي">📊</button>}
         <button className="btn ghost sm" onClick={togglePrices} title={showPrices ? 'إخفاء الأسعار' : 'إظهار الأسعار'}>
           <EyeIcon closed={!showPrices} />
