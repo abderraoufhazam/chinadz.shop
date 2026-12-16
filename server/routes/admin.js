@@ -57,12 +57,14 @@ router.post('/algeria-offices/:id/reject', async (req, res) => {
 })
 
 router.get('/backup', async (req, res) => {
-  const tables = ['users', 'offices', 'shipments', 'allocations', 'clients', 'travelers', 'tracking_stages', 'allocation_stages', 'payments', 'audit_log']
+  // قائمة ديناميكية بكل جداول schema العام (لا تعتمد على قائمة ثابتة)
+  const tableRows = await db.prepare("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").all()
+  const tables = tableRows.map((r) => r.tablename)
   const data = {}
   const counts = {}
   for (const t of tables) {
-    const rows = await db.prepare(`SELECT * FROM ${t}`).all()
-    // منع تسريب كلمات السر المشفرة في النسخة الاحتياطية
+    const rows = await db.prepare(`SELECT * FROM "${t}"`).all()
+    // منع تسريب كلمات السر المشفرة في النسخة الاحتياطية اليدوية (تُزال من users فقط)
     data[t] = rows.map((r) => {
       if (t === 'users' && r.password_hash !== undefined) { const { password_hash, ...rest } = r; return rest }
       return r

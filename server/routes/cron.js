@@ -1,11 +1,28 @@
 import { Router } from 'express'
+import crypto from 'node:crypto'
 import { db } from '../db.js'
 import { uid } from '../util.js'
 
 const router = Router()
 
+// ===== حماية مسارات Cron =====
+const CRON_SECRET = process.env.CRON_SECRET || ''
+
+function isAuthorized(req) {
+  // فشل آمن: إن لم يُضبط CRON_SECRET يُرفض الطلب
+  if (!CRON_SECRET) return false
+  const h = String(req.headers.authorization || '')
+  if (!h.startsWith('Bearer ')) return false
+  const token = Buffer.from(h.slice(7))
+  const secret = Buffer.from(CRON_SECRET)
+  if (token.length !== secret.length) return false
+  // مقارنة زمنية آمنة (timing-safe) لمنع توقيت التخمين
+  return crypto.timingSafeEqual(token, secret)
+}
+
 // يعمل يوميًا عبر Vercel Cron: يولّد إشعارات قبل الانتهاء (7/3/1 يوم) وعند الانتهاء
 router.get('/notifications', async (req, res) => {
+  if (!isAuthorized(req)) return res.status(401).json({ error: 'غير مصرح' })
   const subs = await db.prepare("SELECT * FROM subscriptions WHERE status='active'").all()
   // أحدث اشتراك لكل مكتب (أقصى نهاية)
   const latest = {}
