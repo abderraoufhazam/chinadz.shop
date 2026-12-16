@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import api from '../api'
 import { useAuth } from '../AuthContext'
-import { ErrorBox, Field, Modal, SuccessBox } from './ui'
+import { ErrorBox, Field, Modal, SuccessBox, fmt } from './ui'
 import { buildSummaryHtml, downloadFile } from '../report'
 
 export default function Settings({ onClose }) {
@@ -21,6 +21,9 @@ export default function Settings({ onClose }) {
   const [ok, setOk] = useState('')
   const [renewMonths, setRenewMonths] = useState(3)
   const [renewBusy, setRenewBusy] = useState(false)
+  const [prices, setPrices] = useState({ price_3m: 0, price_6m: 0, price_12m: 0 })
+
+  useEffect(() => { api.get('/subscriptions/settings').then((r) => setPrices(r.data.settings || {})).catch(() => {}) }, [])
 
   const submitRenew = async () => {
     setErr(''); setOk(''); setRenewBusy(true)
@@ -153,16 +156,31 @@ export default function Settings({ onClose }) {
               اشتراكك الحالي: <b>{sub.subscription.plan_label || (sub.subscription.plan_months + ' شهر')}</b> — ينتهي <b dir="ltr">{sub.subscription.end_date ? new Date(sub.subscription.end_date).toLocaleDateString() : '—'}</b>
             </div>
           )}
-          <div className="flex" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <Field label="مدة الاشتراك الجديد">
-              <select className="input" value={renewMonths} onChange={(e) => setRenewMonths(Number(e.target.value))}>
-                <option value={3}>3 أشهر</option>
-                <option value={6}>6 أشهر</option>
-                <option value={12}>سنة كاملة (12 شهرًا)</option>
-              </select>
-            </Field>
-            <button className="btn primary" onClick={submitRenew} disabled={renewBusy}>{renewBusy ? 'انتظار…' : 'طلب التجديد'}</button>
-          </div>
+          {(() => {
+            const monthly = (Number(prices.price_3m) || 0) / 3
+            const plans = [
+              { m: 3, label: '3 أشهر', price: Number(prices.price_3m) || 0, special: false },
+              { m: 6, label: '6 أشهر', price: Number(prices.price_6m) || 0, special: false },
+              { m: 12, label: 'سنة كاملة', price: Number(prices.price_12m) || 0, special: true }
+            ]
+            return (
+              <div className="plan-grid">
+                {plans.map((p) => {
+                  const full = monthly * p.m
+                  const discount = full > 0 && p.price < full ? Math.round((1 - p.price / full) * 100) : 0
+                  return (
+                    <div key={p.m} className={`plan-card ${renewMonths === p.m ? 'selected' : ''}`} onClick={() => setRenewMonths(p.m)}>
+                      <div className="plan-name">{p.label}</div>
+                      {p.special && <span className="plan-special">🎁 عرض خاص</span>}
+                      <div className="plan-price">{p.price > 0 ? fmt(p.price) : '—'} <small>دج</small></div>
+                      {discount > 0 && <div className="plan-discount">خصم {discount}%</div>}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })()}
+          <button className="btn primary mt" onClick={submitRenew} disabled={renewBusy}>{renewBusy ? 'انتظار…' : 'طلب التجديد'}</button>
           <div className="small muted mt">عند التجديد قبل انتهاء اشتراكك، تُضاف المدة الجديدة بعد نهاية الحالية (لا تخسر الأيام المتبقية). بعد إرسال الطلب، سيفعّله المدير بعد استلام الدفع.</div>
         </div>
       )}
