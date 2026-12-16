@@ -148,6 +148,8 @@ async function main() {
 
     const schema = await dumpSchema()
     const data = await dumpData(schema.tables.map(t => t.name))
+    const totalRows = Object.values(data).reduce((s, a) => s + a.length, 0)
+    if (totalRows === 0) throw new Error('النسخ فارغ — فشل قراءة البيانات (أعد المحاولة)')
     const storage = SUPABASE_URL && SERVICE_KEY ? await dumpStorage() : { photos: { files: [] }, private: { files: [] } }
 
     const bundle = {
