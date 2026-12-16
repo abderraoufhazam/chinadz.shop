@@ -13,6 +13,7 @@ import cronRouter from './routes/cron.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
+// v2 — تفعيل المصادقة الثنائية (ADMIN_TOTP_SECRET)
 
 app.use(express.json({ limit: '15mb' }))
 
