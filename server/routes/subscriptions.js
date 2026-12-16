@@ -40,7 +40,9 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
 router.get('/mine', requireAuth, async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'خاص بالمكتب الصيني' })
   const st = await subscriptionStatus(req.user.office_id)
-  res.json({ subscription_status: st.status, subscription: st.subscription, days_left: st.days_left || 0 })
+  // كل الاشتراكات النشطة غير المنتهية (الحالي + المستقبلي المكدّس عند التجديد المبكر)
+  const activeSubs = await db.prepare("SELECT * FROM subscriptions WHERE office_id=? AND status='active' AND end_date > now() ORDER BY end_date ASC").all(req.user.office_id)
+  res.json({ subscription_status: st.status, subscription: st.subscription, subscriptions: activeSubs, days_left: st.days_left || 0 })
 })
 
 router.get('/notifications', requireAuth, async (req, res) => {

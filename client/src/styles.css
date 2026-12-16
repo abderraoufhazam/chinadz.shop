@@ -536,6 +536,8 @@ tr:last-child td { border-bottom: none; }
 .sub-info-title { font-weight: 800; margin-bottom: 0.45rem; color: var(--text); }
 .sub-info-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.18rem 0; color: var(--muted); }
 .sub-info-row b { color: var(--text); font-weight: 700; }
+.sub-info-block { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--border); }
+.sub-info-label { font-weight: 800; font-size: 0.75rem; color: var(--primary); margin-bottom: 0.3rem; }
 
 .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin-bottom: 0.4rem; }
 .plan-card { border: 1.5px solid var(--border); border-radius: 12px; padding: 0.8rem 0.6rem; cursor: pointer; text-align: center; background: #fff; transition: all .12s; }
