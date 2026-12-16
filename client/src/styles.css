@@ -538,6 +538,8 @@ tr:last-child td { border-bottom: none; }
 .sub-info-row b { color: var(--text); font-weight: 700; }
 .sub-info-block { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--border); }
 .sub-info-label { font-weight: 800; font-size: 0.75rem; color: var(--primary); margin-bottom: 0.3rem; }
+.sub-info-click { cursor: pointer; text-align: center; }
+.sub-info-click:hover { border-color: var(--primary); background: #eff6ff; }
 
 .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin-bottom: 0.4rem; }
 .plan-card { border: 1.5px solid var(--border); border-radius: 12px; padding: 0.8rem 0.6rem; cursor: pointer; text-align: center; background: #fff; transition: all .12s; }
