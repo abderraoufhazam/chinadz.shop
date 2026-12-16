@@ -13,7 +13,7 @@ import cronRouter from './routes/cron.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
-// v3 — دور قاعدة بيانات مخصص (chinadz_app) + ملكية الصور
+// v4 — تأمين Cron (CRON_SECRET) + النسخ اليدوي الكامل
 
 app.use(express.json({ limit: '15mb' }))
 
