@@ -559,3 +559,27 @@ tr:last-child td { border-bottom: none; }
 .pg-controls { display: flex; align-items: center; gap: 0.5rem; }
 .pg-controls .input { width: auto; padding: 0.3rem 0.55rem; font-size: 0.85rem; }
 .pg-controls .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+/* ===== الإحصائيات ولوحة المالك ===== */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.page-head h2 { margin: 0; font-size: 1.4rem; font-weight: 800; }
+.range-pills { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.range-pills .pill { border: 1px solid #e2e8f0; background: #fff; color: var(--muted); border-radius: 999px; padding: 0.3rem 0.8rem; cursor: pointer; font-size: 0.85rem; }
+.range-pills .pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.donut-wrap { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+.donut { width: 120px; height: 120px; border-radius: 50%; position: relative; flex-shrink: 0; }
+.donut-hole { position: absolute; inset: 24px; background: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 800; }
+.legend { display: flex; flex-direction: column; gap: 0.4rem; }
+.legend-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.legend-item .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend-item .lg-label { flex: 1; color: var(--muted); min-width: 80px; }
+.barlist { display: flex; flex-direction: column; gap: 0.55rem; }
+.bar-row { display: flex; align-items: center; gap: 0.6rem; }
+.bar-label { width: 130px; flex-shrink: 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { flex: 1; height: 14px; background: #eef2f7; border-radius: 7px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 7px; transition: width 0.4s ease; }
+.bar-val { width: 40px; text-align: end; font-weight: 700; }
+.linechart-wrap { display: flex; flex-direction: column; }
+.linechart { width: 100%; height: 120px; }
+.linechart-x { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); margin-top: 0.3rem; overflow: hidden; }

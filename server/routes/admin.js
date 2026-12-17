@@ -75,4 +75,51 @@ router.get('/backup', async (req, res) => {
   res.json({ app: 'ChinaDz', generated_at: new Date().toISOString(), tables: counts, data })
 })
 
+// ===== لوحة مالك المنصة =====
+router.get('/platform-stats', async (req, res) => {
+  const [offices, active, pending, rejected, shipments, clients, travelers, mostActive, expiring, expired, growth] = await Promise.all([
+    db.prepare('SELECT COUNT(*)::int c FROM offices').get(),
+    db.prepare("SELECT COUNT(*)::int c FROM offices WHERE status='active'").get(),
+    db.prepare("SELECT COUNT(*)::int c FROM offices WHERE status='pending'").get(),
+    db.prepare("SELECT COUNT(*)::int c FROM offices WHERE status='rejected'").get(),
+    db.prepare('SELECT COUNT(*)::int c FROM shipments').get(),
+    db.prepare('SELECT COUNT(*)::int c FROM clients').get(),
+    db.prepare('SELECT COUNT(*)::int c FROM travelers').get(),
+    db.prepare('SELECT o.id, o.name, o.status, COUNT(s.id)::int AS shipments FROM offices o LEFT JOIN shipments s ON s.office_id=o.id GROUP BY o.id ORDER BY shipments DESC LIMIT 10').all(),
+    db.prepare("SELECT o.name, s.end_date FROM offices o JOIN subscriptions s ON s.office_id=o.id AND s.status='active' WHERE s.end_date BETWEEN now() AND now() + interval '30 days' ORDER BY s.end_date").all(),
+    db.prepare("SELECT DISTINCT ON (o.id) o.name, s.end_date FROM offices o JOIN subscriptions s ON s.office_id=o.id AND s.status='active' WHERE s.end_date < now() ORDER BY o.id, s.end_date DESC").all(),
+    db.prepare("SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS d, COUNT(*)::int AS c FROM offices GROUP BY 1 ORDER BY 1").all()
+  ])
+  res.json({ offices: offices.c, active: active.c, pending: pending.c, rejected: rejected.c, shipments: shipments.c, clients: clients.c, travelers: travelers.c, mostActive, expiring, expired, growth })
+})
+
+router.get('/platform/office/:id', async (req, res) => {
+  const o = await db.prepare('SELECT * FROM offices WHERE id=?').get(req.params.id)
+  if (!o) return res.status(404).json({ error: 'المكتب غير موجود' })
+  const m = await db.prepare(`
+    SELECT COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE status='delivered')::int AS delivered,
+      COUNT(*) FILTER (WHERE status NOT IN ('delivered','seized','damaged','lost'))::int AS in_progress
+    FROM shipments WHERE office_id=?
+  `).get(o.id)
+  const clients = (await db.prepare('SELECT COUNT(*)::int c FROM clients WHERE office_id=?').get(o.id)).c
+  const travelers = (await db.prepare('SELECT COUNT(*)::int c FROM travelers WHERE office_id=?').get(o.id)).c
+  res.json({ office: { id: o.id, name: o.name, status: o.status, created_at: o.created_at }, metrics: m, clients, travelers })
+})
+
+router.get('/platform/comparison', async (req, res) => {
+  const rows = await db.prepare(`
+    SELECT o.id, o.name, o.status,
+      (SELECT COUNT(*)::int FROM shipments s WHERE s.office_id=o.id) AS shipments,
+      (SELECT COUNT(*)::int FROM clients c WHERE c.office_id=o.id) AS clients,
+      (SELECT COUNT(*)::int FROM travelers t WHERE t.office_id=o.id) AS travelers,
+      (SELECT COUNT(*)::int FROM audit_log al WHERE al.office_id=o.id) AS activity,
+      (SELECT COUNT(*)::int FROM shipments s WHERE s.office_id=o.id AND s.status='delivered') AS delivered,
+      (SELECT ROUND(AVG(EXTRACT(EPOCH FROM (s.updated_at - s.created_at))/86400)::numeric, 1) FROM shipments s WHERE s.office_id=o.id AND s.status='delivered') AS avg_days
+    FROM offices o ORDER BY shipments DESC
+  `).all()
+  const offices = rows.map((r) => ({ ...r, delivery_rate: r.shipments ? Math.round((r.delivered / r.shipments) * 100) : 0, avg_days: r.avg_days || 0 }))
+  res.json({ offices })
+})
+
 export default router

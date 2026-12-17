@@ -36,9 +36,11 @@ export default function Layout() {
         </div>
         <nav className="nav">
           {isAdmin && <NavLink to="/admin">لوحة التحكم</NavLink>}
+          {isAdmin && <NavLink to="/platform">لوحة المالك</NavLink>}
           {isTraveler && <NavLink to="/traveler">شحناتي</NavLink>}
           {canChina && <NavLink to="/china">مكتب الصين</NavLink>}
           {canAlgeria && <NavLink to="/algeria">مكتب الجزائر</NavLink>}
+          {isOffice && <NavLink to="/stats">الإحصائيات</NavLink>}
         </nav>
         <div className="spacer" />
         {canChina && isOffice && <SubscriptionCountdown />}
