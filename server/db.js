@@ -277,7 +277,18 @@ const SCHEMA = [
     note TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_warehouse_unregistered_office ON warehouse_unregistered(office_id)`
+  `CREATE INDEX IF NOT EXISTS idx_warehouse_unregistered_office ON warehouse_unregistered(office_id)`,
+  `CREATE TABLE IF NOT EXISTS traveler_ratings (
+    id TEXT PRIMARY KEY,
+    office_id TEXT NOT NULL,
+    traveler_user_id TEXT,
+    shipment_id TEXT,
+    stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    comment TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE(office_id, shipment_id, traveler_user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_traveler_ratings_user ON traveler_ratings(traveler_user_id)`
 ]
 
 const MIGRATIONS = [
@@ -301,7 +312,8 @@ const MIGRATIONS = [
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_in_at TIMESTAMPTZ',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_at TIMESTAMPTZ',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_reason TEXT',
-  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_missing BOOLEAN DEFAULT false'
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_missing BOOLEAN DEFAULT false',
+  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS user_id TEXT'
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====
@@ -330,7 +342,10 @@ const FKS = [
   ['fk_notification_reads_notification', 'notification_reads', 'notification_id', 'notifications', 'id', 'CASCADE'],
   ['fk_notification_reads_user', 'notification_reads', 'user_id', 'users', 'id', 'CASCADE'],
   ['fk_warehouses_office', 'warehouses', 'office_id', 'offices', 'id', 'CASCADE'],
-  ['fk_warehouse_unregistered_office', 'warehouse_unregistered', 'office_id', 'offices', 'id', 'CASCADE']
+  ['fk_warehouse_unregistered_office', 'warehouse_unregistered', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_traveler_ratings_office', 'traveler_ratings', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_traveler_ratings_user', 'traveler_ratings', 'traveler_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_traveler_ratings_shipment', 'traveler_ratings', 'shipment_id', 'shipments', 'id', 'SET NULL']
 ].map(([name, table, col, refTable, refCol, onDelete]) =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
 )

@@ -571,6 +571,11 @@ router.post('/:id/allocations', async (req, res) => {
   await initAllocationStages(id)
   await deriveShipmentStatus(s.id)
   await audit(req.user, 'allocation.create', 'shipment', s.id)
+  // إشعار للمسافر عند تخصيص شحنة له
+  if (t.traveler_user_id) {
+    await db.prepare('INSERT INTO notifications (id, office_id, user_id, type, title, body) VALUES (?,?,?,?,?,?)')
+      .run(uid(), req.user.office_id, t.traveler_user_id, 'assignment', 'تم تخصيص شحنة لك', `تم تخصيص الشحنة ${s.code} لك من مكتب الصين.`)
+  }
   const created = await db.prepare('SELECT * FROM allocations WHERE id=?').get(id)
   created.stages = await stagesOfAllocation(id)
   created.piece_price = created.mode === 'per_piece' ? (Number(created.rate) || 0) : round2((Number(created.rate) || 0) * (Number(created.weight_per_piece) || 0))

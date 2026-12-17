@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import api from '../api'
 import { Badge, Modal, fmt, fmtDate, statusColor, imgSrc } from './ui'
 import { usePrices } from '../PriceContext'
 import StageTracker from './StageTracker'
@@ -9,6 +10,30 @@ function Row({ k, v, ltr, strong }) {
     <div className="detail-row">
       <span className="k">{k}</span>
       <span className={strong ? 'strong' : ''} dir={ltr ? 'ltr' : undefined}>{v || v === 0 ? v : '—'}</span>
+    </div>
+  )
+}
+
+function RateTraveler({ s }) {
+  const [stars, setStars] = useState(0)
+  const [comment, setComment] = useState('')
+  const [done, setDone] = useState(false)
+  const [err, setErr] = useState('')
+  const submit = () => {
+    if (stars < 1) return setErr('اختر عدد النجوم')
+    api.post('/traveler/rate', { shipment_id: s.id, traveler_user_id: s.traveler_user_id, stars, comment })
+      .then(() => setDone(true)).catch((e) => setErr(e.response?.data?.error || 'خطأ'))
+  }
+  if (done) return <div className="small" style={{ color: 'var(--green, #16a34a)' }}>تم تقييم المسافر ✓</div>
+  return (
+    <div className="rate-box">
+      <div className="small muted">تقييم المسافر:</div>
+      <div className="stars-pick" dir="ltr">
+        {[1, 2, 3, 4, 5].map((n) => <button key={n} className={`star-btn ${n <= stars ? 'on' : ''}`} onClick={() => setStars(n)}>★</button>)}
+      </div>
+      <input className="input" placeholder="تعليق (اختياري)" value={comment} onChange={(e) => setComment(e.target.value)} />
+      {err && <div className="small" style={{ color: 'var(--red, #dc2626)' }}>{err}</div>}
+      <button className="btn sm primary" onClick={submit}>إرسال التقييم</button>
     </div>
   )
 }
@@ -43,6 +68,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
         <div className="detail-box">
           <h3 className="detail-title">المسافر</h3>
           <Row k="الاسم" v={s.traveler_name} />
+          {s.status === 'delivered' && s.traveler_user_id && <RateTraveler s={s} />}
           <Row k="هاتف الصين" v={s.traveler_phone_china} ltr />
           <Row k="هاتف الجزائر" v={s.traveler_phone_algeria} ltr />
           <Row k="الجواز" v={s.traveler_passport} ltr />
