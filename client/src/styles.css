@@ -85,7 +85,7 @@ button { font-family: inherit; }
 }
 .role-tag { font-size: 0.75rem; background: #eef4ff; color: var(--primary); padding: 0.15rem 0.55rem; border-radius: 999px; font-weight: 700; }
 
-.container { max-width: 1150px; margin: 0 auto; padding: 1.4rem 1.25rem 2.5rem; }
+.container { max-width: 1600px; margin: 0 auto; padding: 1.2rem 0.75rem 2.5rem; }
 
 /* ===== Cards ===== */
 .card {
