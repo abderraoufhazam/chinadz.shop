@@ -583,3 +583,10 @@ tr:last-child td { border-bottom: none; }
 .linechart-wrap { display: flex; flex-direction: column; }
 .linechart { width: 100%; height: 120px; }
 .linechart-x { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); margin-top: 0.3rem; overflow: hidden; }
+
+/* ===== المخزن ===== */
+.loc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; }
+@media (max-width: 600px) { .loc-grid { grid-template-columns: repeat(2, 1fr); } }
+.lookup-item { padding: 0.5rem 0.6rem; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 0.4rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; }
+.lookup-item:hover { background: #f8fafc; border-color: var(--primary); }
+.alert-banner { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; border-radius: 8px; padding: 0.6rem 0.9rem; margin-bottom: 0.9rem; font-size: 0.9rem; }

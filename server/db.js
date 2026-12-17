@@ -259,7 +259,25 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_shipments_office_status ON shipments(office_id, status)`,
   `CREATE INDEX IF NOT EXISTS idx_clients_office_name ON clients(office_id, name)`,
   `CREATE INDEX IF NOT EXISTS idx_travelers_office_name ON travelers(office_id, name)`,
-  `CREATE INDEX IF NOT EXISTS idx_notifications_office_created ON notifications(office_id, created_at DESC)`
+  `CREATE INDEX IF NOT EXISTS idx_notifications_office_created ON notifications(office_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS warehouses (
+    id TEXT PRIMARY KEY,
+    office_id TEXT NOT NULL UNIQUE,
+    name TEXT DEFAULT 'المخزن الرئيسي',
+    description TEXT,
+    alert_days INTEGER DEFAULT 30,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_warehouses_office ON warehouses(office_id)`,
+  `CREATE TABLE IF NOT EXISTS warehouse_unregistered (
+    id TEXT PRIMARY KEY,
+    office_id TEXT NOT NULL,
+    description TEXT,
+    note TEXT,
+    created_at TIMESTAMPTZ DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_warehouse_unregistered_office ON warehouse_unregistered(office_id)`
 ]
 
 const MIGRATIONS = [
@@ -275,7 +293,15 @@ const MIGRATIONS = [
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS original_rate DOUBLE PRECISION',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT',
   'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS code TEXT',
-  'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT'
+  'ALTER TABLE allocations ADD COLUMN IF NOT EXISTS algeria_office_user_id TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_section TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_shelf TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_floor TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_slot TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_in_at TIMESTAMPTZ',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_at TIMESTAMPTZ',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_reason TEXT',
+  'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_missing BOOLEAN DEFAULT false'
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====
@@ -302,7 +328,9 @@ const FKS = [
   ['fk_notifications_office', 'notifications', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_notifications_subscription', 'notifications', 'subscription_id', 'subscriptions', 'id', 'SET NULL'],
   ['fk_notification_reads_notification', 'notification_reads', 'notification_id', 'notifications', 'id', 'CASCADE'],
-  ['fk_notification_reads_user', 'notification_reads', 'user_id', 'users', 'id', 'CASCADE']
+  ['fk_notification_reads_user', 'notification_reads', 'user_id', 'users', 'id', 'CASCADE'],
+  ['fk_warehouses_office', 'warehouses', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_warehouse_unregistered_office', 'warehouse_unregistered', 'office_id', 'offices', 'id', 'CASCADE']
 ].map(([name, table, col, refTable, refCol, onDelete]) =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
 )

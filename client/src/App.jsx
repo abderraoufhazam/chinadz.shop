@@ -9,6 +9,7 @@ import TravelerHome from './pages/TravelerHome'
 import AdminPanel from './pages/AdminPanel'
 import Stats from './pages/Stats'
 import PlatformDashboard from './pages/PlatformDashboard'
+import Warehouse from './pages/Warehouse'
 import ExpiredPage from './components/ExpiredPage'
 
 function homeOf(user) {
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/traveler" element={<TravelerHome />} />
         <Route path="/admin" element={<AdminPanel />} />
         <Route path="/stats" element={<Stats />} />
+        <Route path="/warehouse" element={<Warehouse />} />
         <Route path="/platform" element={<PlatformDashboard />} />
       </Route>
       <Route path="*" element={<Navigate to={homeOf(user)} replace />} />
