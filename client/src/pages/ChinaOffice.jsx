@@ -69,6 +69,15 @@ export default function ChinaOffice() {
   // Debounce البحث (400ms)
   useEffect(() => { const t = setTimeout(() => { setSearch(searchInput); setPage(1) }, 400); return () => clearTimeout(t) }, [searchInput])
 
+  // فتح تفاصيل شحنة عند القدوم من إشعار (?open=<id>)
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('open')
+    if (id) {
+      api.get('/shipments/' + id).then((r) => setDetailsFor(r.data.shipment)).catch(() => {})
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
+
   const onTravPassport = (e) => {
     const f = e.target.files[0]
     if (!f) return

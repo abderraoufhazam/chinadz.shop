@@ -36,16 +36,18 @@ function StageItem({ st, isCurrent, readOnly, onConfirm, onUndo }) {
 
         {!readOnly && !done && (
           <div className="stage-edit">
-            {st.stage === 'algeria_airport' && (
+            {st.stage === 'customs' && (
               <select className="input" style={{ width: 'auto', padding: '0.3rem 0.5rem', fontSize: '0.85rem' }} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                <option value="">حالة المطار…</option>
+                <option value="">صعوبة الجمارك…</option>
                 {Object.entries(DIFF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             )}
-            <label className="btn sm" style={{ cursor: 'pointer' }}>
-              إرفاق صورة
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(r.result); r.readAsDataURL(f) }} />
-            </label>
+            {st.stage !== 'customs' && (
+              <label className="btn sm" style={{ cursor: 'pointer' }}>
+                إرفاق صورة
+                <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(r.result); r.readAsDataURL(f) }} />
+              </label>
+            )}
             <button className="btn sm primary" onClick={() => onConfirm(photo, difficulty || undefined)}>تأكيد المرحلة</button>
           </div>
         )}

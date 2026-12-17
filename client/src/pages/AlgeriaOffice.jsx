@@ -36,6 +36,15 @@ export default function AlgeriaOffice() {
   }
   useEffect(() => { load(); const iv = setInterval(load, 15000); return () => clearInterval(iv) }, [])
 
+  // فتح تفاصيل شحنة عند القدوم من إشعار (?open=<id>)
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('open')
+    if (id) {
+      api.get('/shipments/' + id).then((r) => setDetailsFor(r.data.shipment)).catch(() => {})
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
+
   const confirmArrival = (id) => { setErr(''); api.post(`/shipments/${id}/confirm-arrival`).then(() => { setOk('تم تأكيد التسليم'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }
   const payTraveler = (id) => { setErr(''); api.post(`/shipments/${id}/pay-traveler`).then(() => { setOk('تم دفع أجرة المسافر'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }
   const deliver = (id) => { setErr(''); api.post(`/shipments/${id}/deliver`).then(() => { setOk('تم التسليم وتحصيل المبلغ'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }

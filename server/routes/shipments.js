@@ -416,6 +416,23 @@ router.post('/:id/status', async (req, res) => {
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
+// إشعار المكتبين (الصين والجزائر) عند أي تغيير في تتبع الشحنة
+async function notifyTrackingChange(s, stage, done, algeriaUserId) {
+  const label = STAGE_LABELS[stage] || stage
+  const title = done ? 'تحديث تتبع' : 'تراجع عن مرحلة'
+  const body = `الشحنة ${s.code}: ${done ? 'أُنجزت مرحلة' : 'تُرجع عن مرحلة'} «${label}»`
+  await db.prepare('INSERT INTO notifications (id, office_id, shipment_id, type, title, body) VALUES (?,?,?,?,?,?)')
+    .run(uid(), s.office_id, s.id, 'tracking', title, body)
+  const au = algeriaUserId || s.algeria_office_user_id
+  if (au) {
+    const alg = await db.prepare('SELECT office_id FROM users WHERE id=?').get(au)
+    if (alg && alg.office_id && alg.office_id !== s.office_id) {
+      await db.prepare('INSERT INTO notifications (id, office_id, shipment_id, type, title, body) VALUES (?,?,?,?,?,?)')
+        .run(uid(), alg.office_id, s.id, 'tracking', title, body)
+    }
+  }
+}
+
 router.post('/:id/stage', async (req, res) => {
   const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(req.params.id)
   if (!s) return res.status(404).json({ error: 'الشحنة غير موجودة' })
@@ -432,7 +449,7 @@ router.post('/:id/stage', async (req, res) => {
   let savedPhoto = null
   if (photo) { try { savedPhoto = await saveImage(photo) } catch {} }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
-  const finalDifficulty = stage === 'algeria_airport' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
+  const finalDifficulty = stage === 'customs' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null
   if (existing) {
     await db.prepare('UPDATE tracking_stages SET status=?, photo=?, airport_difficulty=?, done_at=? WHERE shipment_id=? AND stage=?')
@@ -442,6 +459,7 @@ router.post('/:id/stage', async (req, res) => {
       .run(s.id, stage, done ? 'done' : 'pending', finalPhoto, finalDifficulty, doneAt)
   }
   await audit(req.user, 'shipment.stage', 'shipment', s.id, { stage, done })
+  await notifyTrackingChange(s, stage, done)
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
 
@@ -676,7 +694,7 @@ router.post('/:id/allocations/:aid/stage', async (req, res) => {
   let savedPhoto = null
   if (photo) { try { savedPhoto = await saveImage(photo) } catch {} }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
-  const finalDifficulty = stage === 'algeria_airport' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
+  const finalDifficulty = stage === 'customs' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null
   if (existing) {
     await db.prepare('UPDATE allocation_stages SET status=?, photo=?, airport_difficulty=?, done_at=? WHERE allocation_id=? AND stage=?')
@@ -686,6 +704,7 @@ router.post('/:id/allocations/:aid/stage', async (req, res) => {
       .run(a.id, stage, done ? 'done' : 'pending', finalPhoto, finalDifficulty, doneAt)
   }
   await audit(req.user, 'allocation.stage', 'allocation', a.id, { stage, done })
+  await notifyTrackingChange(s, stage, done, a.algeria_office_user_id)
   res.json({ ok: true })
 })
 

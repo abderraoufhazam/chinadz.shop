@@ -313,7 +313,8 @@ const MIGRATIONS = [
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_at TIMESTAMPTZ',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_reason TEXT',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_missing BOOLEAN DEFAULT false',
-  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS user_id TEXT'
+  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS user_id TEXT',
+  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS shipment_id TEXT'
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====

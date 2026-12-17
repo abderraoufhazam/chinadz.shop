@@ -45,7 +45,7 @@ export default function Layout() {
         </nav>
         <div className="spacer" />
         {canChina && isOffice && <SubscriptionCountdown />}
-        {canChina && isOffice && <NotificationsBell />}
+        {isOffice && <NotificationsBell />}
         {canChina && isOffice && <FullscreenButton />}
         {isOffice && <button className="btn ghost sm" onClick={() => setShowSummary(true)} title="ملخص الأعمال والربح الصافي">📊</button>}
         <button className="btn ghost sm" onClick={togglePrices} title={showPrices ? 'إخفاء الأسعار' : 'إظهار الأسعار'}>
