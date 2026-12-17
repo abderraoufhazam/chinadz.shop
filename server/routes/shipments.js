@@ -295,8 +295,8 @@ router.post('/', async (req, res) => {
   const code = makeCode()
   const photos = (await Promise.all((Array.isArray(b.photos) ? b.photos : []).map(async (p) => { try { return await saveImage(p) } catch { return null } }))).filter(Boolean)
   await db.prepare(
-    `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by, warehouse_in_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())`
   ).run(
     id, code, req.user.office_id, null, client_code, client_name, client_phone, b.description || null,
     b.city_china || null, b.city_algeria || null, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece,

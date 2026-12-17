@@ -84,7 +84,6 @@ export default function Warehouse() {
         <>
           <div className="search-row">
             <input className="input search-input" placeholder="🔍 بحث بالكود، اسم العميل، الوصف، الموقع، أو الحالة…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
-            <button className="btn primary" onClick={() => setInModal({ open: true })}>+ إدخال شحنة</button>
           </div>
           <Card>
             {stock.length === 0 ? <Empty text="لا شحنات في المخزن" /> : (
@@ -172,28 +171,6 @@ export default function Warehouse() {
             </Card>
           )}
         </>
-      )}
-
-      {inModal && (
-        <Modal title="إدخال شحنة إلى المخزن" onClose={() => setInModal(null)}>
-          {!inModal.shipment ? (
-            <>
-              <Field label="كود الشحنة"><input className="input" placeholder="CD-XXXXXXXX" onChange={(e) => doLookup(e.target.value)} autoFocus /></Field>
-              <div className="muted small" style={{ margin: '0.5rem 0' }}>أدخل الكود ثم اختر الشحنة:</div>
-              {lookup.map((s) => (
-                <div key={s.id} className="lookup-item" onClick={() => setInModal({ open: true, shipment: s })}>
-                  <Badge color="blue" dir="ltr">{s.code}</Badge> <b>{s.client_name || s.description || '—'}</b>
-                </div>
-              ))}
-            </>
-          ) : (
-            <>
-              <div className="muted small" style={{ marginBottom: '0.6rem' }}>إدخال: <b>{inModal.shipment.code}</b></div>
-              {locationFields}
-              <button className="btn primary" style={{ marginTop: '0.6rem' }} onClick={() => enter(inModal.shipment)}>تأكيد الإدخال</button>
-            </>
-          )}
-        </Modal>
       )}
 
       {outModal && (
