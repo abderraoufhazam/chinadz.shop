@@ -5,7 +5,10 @@ import { requireActiveSubscription } from '../subscription.js'
 import { uid } from '../util.js'
 
 const router = Router()
-router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription)
+router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription, (req, res, next) => {
+  if (req.user.branch === 'algeria') return res.status(403).json({ error: 'المخزن خاص بمكتب الصين' })
+  next()
+})
 
 // مخزن واحد لكل مكتب (UNIQUE office_id يفرض ذلك في قاعدة البيانات)
 async function getWarehouse(officeId) {

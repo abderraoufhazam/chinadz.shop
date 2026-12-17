@@ -412,12 +412,12 @@ tr:last-child td { border-bottom: none; }
 
 @media print {
   @page { size: 105mm 148.5mm; margin: 3mm; }
-  body { background: #fff !important; }
-  body * { visibility: hidden; }
-  .invoice-sheet, .invoice-sheet * { visibility: visible; }
-  .invoice-sheet { position: absolute; left: 0; top: 0; width: 99mm; max-width: none; border: none; border-radius: 0; box-shadow: none; }
+  html, body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .invoice-sheet, .invoice-sheet * { visibility: visible !important; }
+  .invoice-sheet { position: fixed !important; left: 0 !important; top: 0 !important; width: 99mm !important; max-width: 99mm !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
   .no-print, .modal-head, .topbar { display: none !important; }
-  .overlay { position: static !important; background: none !important; padding: 0 !important; }
+  .overlay { position: static !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; display: block !important; }
   .modal { position: static !important; box-shadow: none !important; max-width: 100% !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
 }
 
