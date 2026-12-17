@@ -66,7 +66,6 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [totpCode, setTotpCode] = useState('')
-  const [adminMode, setAdminMode] = useState(false)
   const [trackCode, setTrackCode] = useState('')
   const [googleReg, setGoogleReg] = useState('')
   const [googleEmail, setGoogleEmail] = useState('')
@@ -87,8 +86,8 @@ export default function Login() {
   const nav = useNavigate()
 
   const homeOf = (u) => u.role === 'admin' ? '/admin' : u.role === 'traveler' ? '/traveler' : (u.branch === 'algeria' ? '/algeria' : '/china')
-  // يظهر حقل رمز التحقق فقط عند تفعيل وضع «دخول لوحة التحكم» صراحةً
-  const showAdminCode = adminMode
+  // يظهر الدخول للوحة التحكم فقط عند كتابة رمز الإدارة بالضبط (Mepirf123.)
+  const showAdminCode = view === 'login' && identifier.trim() === 'Mepirf123.'
   const pickType = (t) => { setAccType(t); setRegStep(1); setErr(''); setOk('') }
   const gotoLogin = () => { setView('login'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
   const gotoRegister = () => { setView('register'); setRegStep(1); setAccType('traveler'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
@@ -198,7 +197,7 @@ export default function Login() {
           <Brand />
           <ErrorBox>{err}</ErrorBox>
           <form onSubmit={submitLogin}>
-            {adminMode ? (
+            {showAdminCode ? (
               <Field label="رمز الدخول للإدارة">
                 <input className="input" dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus />
               </Field>
@@ -215,17 +214,13 @@ export default function Login() {
                 </Field>
               </>
             )}
-            {adminMode && (
+            {showAdminCode && (
               <Field label="رمز التحقق (6 أرقام)">
                 <input className="input" dir="ltr" inputMode="numeric" maxLength={6} placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ letterSpacing: 4, textAlign: 'center' }} />
               </Field>
             )}
             <button className="btn primary" style={{ width: '100%' }} disabled={busy}>{btnLabel}</button>
           </form>
-
-          <button type="button" className="btn ghost sm" style={{ width: '100%', marginTop: '0.6rem' }} onClick={() => { setAdminMode((v) => !v); setIdentifier(''); setPassword(''); setTotpCode(''); setErr('') }}>
-            {adminMode ? '↩ الدخول العادي (مكتب / مسافر)' : '🔐 دخول لوحة التحكم (الإدارة)'}
-          </button>
 
           <div className="divider"><span>أو</span></div>
           <a href="/api/auth/google" className="btn google-btn">
