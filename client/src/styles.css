@@ -414,14 +414,55 @@ tr:last-child td { border-bottom: none; }
 .inv-foot { text-align: center; font-size: 0.58rem; color: var(--muted); padding: 0 0.65rem 0.55rem; }
 
 @media print {
-  @page { size: 105mm 148.5mm; margin: 3mm; }
-  html, body { background: #fff !important; }
-  body * { visibility: hidden !important; }
-  .invoice-sheet, .invoice-sheet * { visibility: visible !important; }
-  .invoice-sheet { position: fixed !important; left: 0 !important; top: 0 !important; width: 99mm !important; max-width: 99mm !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
-  .no-print, .modal-head, .topbar { display: none !important; }
-  .overlay { position: static !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; display: block !important; }
-  .modal { position: static !important; box-shadow: none !important; max-width: 100% !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
+  /* ===== طباعة الفاتورة: ورقة A4 عمودية واحدة، الفاتورة في الربع العلوي الأيمن ===== */
+  @page { size: A4 portrait; margin: 0; }
+  html, body {
+    margin: 0 !important; padding: 0 !important;
+    width: 210mm; height: 297mm;
+    background: #fff !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  /* أخفِ التطبيق بالكامل (لا يبقى في التخطيط) — تبقى بوابة الفاتورة فقط */
+  body > *:not(.invoice-print-portal) { display: none !important; }
+  .invoice-print-portal { display: block !important; }
+  .invoice-print-portal .overlay {
+    position: static !important; inset: auto !important; display: block !important;
+    padding: 0 !important; margin: 0 !important; min-height: 0 !important;
+    background: none !important; backdrop-filter: none !important;
+    overflow: visible !important; animation: none !important;
+  }
+  .invoice-print-portal .modal {
+    position: static !important; display: block !important;
+    margin: 0 !important; padding: 0 !important;
+    max-width: none !important; max-height: none !important; overflow: visible !important;
+    background: transparent !important; box-shadow: none !important; animation: none !important;
+  }
+  .invoice-print-portal .modal-head,
+  .invoice-print-portal .no-print { display: none !important; }
+  /* الفاتورة: داخل ربع الورقة (105×148.5مم) في الزاوية العلوية اليمنى، مع هوامش أمان للطابعة */
+  .invoice-print-portal .invoice-sheet {
+    position: absolute !important;
+    top: 6mm !important;
+    right: 6mm !important;
+    left: auto !important;
+    bottom: auto !important;
+    width: 94mm !important;
+    max-width: 94mm !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .invoice-print-portal .invoice-sheet,
+  .invoice-print-portal .invoice-sheet * {
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
 }
 
 /* ===== لمسات احترافية إضافية ===== */
@@ -729,3 +770,4 @@ tr:last-child td { border-bottom: none; }
 .br-prev-inv-logo-fallback { width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,.22); display: grid; place-items: center; font-weight: 800; font-size: 0.75rem; }
 .br-prev-inv-body { padding: 0.6rem 0.75rem; }
 .br-prev-inv-contact { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; color: #334155; }
+.br-readonly-note { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 12px; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.9rem; font-weight: 600; }

@@ -45,6 +45,7 @@ function compressImage(file, maxDim, quality) {
 export default function Branding() {
   const { user, setUser } = useAuth()
   const isOffice = user?.role === 'manager' || user?.role === 'staff'
+  const canEdit = user?.role === 'manager' && user?.branch !== 'algeria'
   const [f, setF] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -84,6 +85,7 @@ export default function Branding() {
   const grad = `linear-gradient(135deg, ${primary}, ${secondary})`
 
   const pickImage = async (file, kind) => {
+    if (!canEdit) return setErr('التعديل متاح لمدير المكتب الصيني فقط')
     setErr(''); setOk('')
     const bad = validateFile(file)
     if (bad) return setErr(bad)
@@ -95,13 +97,14 @@ export default function Branding() {
   }
 
   const save = async () => {
+    if (!canEdit) return setErr('التعديل متاح لمدير المكتب الصيني فقط')
     setErr(''); setOk(''); setBusy(true)
     try {
       if (!String(f.name || '').trim()) throw new Error('اسم المكتب التجاري مطلوب')
       const r = await api.put('/branding', {
         name: f.name, phone: f.phone, primary: f.primary, secondary: f.secondary,
         whatsapp: f.whatsapp, address: f.address, welcome: f.welcome, show_contact: !!f.show_contact,
-        logo: f.logo === undefined ? '' : f.logo,
+        logo: f.logo,
         cover: f.cover === null ? null : f.cover
       })
       const b = r.data.branding
@@ -131,13 +134,16 @@ export default function Branding() {
       </div>
       <ErrorBox>{err}</ErrorBox>
       <SuccessBox>{ok}</SuccessBox>
+      {!canEdit && (
+        <div className="br-readonly-note">👁 وضع القراءة فقط — تعديل الهوية التجارية متاح لمدير المكتب الصيني فقط.</div>
+      )}
 
       <div className="branding-layout">
         <div className="branding-form">
           <Card>
             <h3 className="br-card-title">🏢 معلومات المكتب</h3>
             <Field label="اسم المكتب التجاري">
-              <input className="input" value={f.name} maxLength={80} onChange={(e) => set('name', e.target.value)} placeholder="مثال: مكتب النور للشحن" />
+              <input className="input" value={f.name} maxLength={80} disabled={!canEdit} onChange={(e) => set('name', e.target.value)} placeholder="مثال: مكتب النور للشحن" />
             </Field>
 
             <div className="br-upload-row">
@@ -148,9 +154,10 @@ export default function Branding() {
                 </div>
               </div>
               <div className="br-upload-actions">
-                <button type="button" className="btn sm" onClick={() => logoRef.current?.click()}>📷 {f.logo ? 'تغيير الشعار' : 'رفع شعار'}</button>
-                <input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files[0]; if (file) pickImage(file, 'logo'); e.target.value = '' }} />
-                <div className="small muted">PNG/JPG/WebP/GIF — يُضغط تلقائيًا</div>
+                {canEdit && <button type="button" className="btn sm" onClick={() => logoRef.current?.click()}>📷 {f.logo ? 'تغيير الشعار' : 'رفع شعار'}</button>}
+                {canEdit && <input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files[0]; if (file) pickImage(file, 'logo'); e.target.value = '' }} />}
+                {canEdit && f.logo && <button type="button" className="btn sm danger" onClick={() => set('logo', null)}>إزالة الشعار</button>}
+                <div className="small muted">PNG/JPG/WebP/GIF — يُضغط تلقائيًا. لا يُحذف الشعار القديم إلا بعد نجاح حفظ الجديد.</div>
               </div>
             </div>
 
@@ -162,9 +169,10 @@ export default function Branding() {
                 </div>
               </div>
               <div className="br-upload-actions">
-                <button type="button" className="btn sm" onClick={() => coverRef.current?.click()}>🖼 {f.cover ? 'تغيير الغلاف' : 'رفع غلاف'}</button>
-                <input ref={coverRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files[0]; if (file) pickImage(file, 'cover'); e.target.value = '' }} />
-                {f.cover && <button type="button" className="btn sm danger" onClick={() => set('cover', null)}>إزالة الغلاف</button>}
+                {canEdit && <button type="button" className="btn sm" onClick={() => coverRef.current?.click()}>🖼 {f.cover ? 'تغيير الغلاف' : 'رفع غلاف'}</button>}
+                {canEdit && <input ref={coverRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files[0]; if (file) pickImage(file, 'cover'); e.target.value = '' }} />}
+                {canEdit && f.cover && <button type="button" className="btn sm danger" onClick={() => set('cover', null)}>إزالة الغلاف</button>}
+                <div className="small muted">PNG/JPG/WebP/GIF — يُضغط تلقائيًا. لا يُحذف الغلاف القديم إلا بعد نجاح حفظ الجديد.</div>
               </div>
             </div>
           </Card>
@@ -174,16 +182,16 @@ export default function Branding() {
             <div className="row">
               <Field label="اللون الأساسي">
                 <div className="br-color-row">
-                  <input type="color" value={isHex(f.primary) ? f.primary : DEFAULT_PRIMARY} onChange={(e) => set('primary', e.target.value)} className="br-color-input" />
-                  <input className="input" dir="ltr" value={f.primary} maxLength={7} placeholder="#2563eb" onChange={(e) => set('primary', e.target.value)} />
-                  {f.primary && <button type="button" className="btn sm ghost" onClick={() => set('primary', '')}>افتراضي</button>}
+                  <input type="color" value={isHex(f.primary) ? f.primary : DEFAULT_PRIMARY} disabled={!canEdit} onChange={(e) => set('primary', e.target.value)} className="br-color-input" />
+                  <input className="input" dir="ltr" value={f.primary} maxLength={7} disabled={!canEdit} placeholder="#2563eb" onChange={(e) => set('primary', e.target.value)} />
+                  {canEdit && f.primary && <button type="button" className="btn sm ghost" onClick={() => set('primary', '')}>افتراضي</button>}
                 </div>
               </Field>
               <Field label="اللون الثانوي">
                 <div className="br-color-row">
-                  <input type="color" value={isHex(f.secondary) ? f.secondary : DEFAULT_SECONDARY} onChange={(e) => set('secondary', e.target.value)} className="br-color-input" />
-                  <input className="input" dir="ltr" value={f.secondary} maxLength={7} placeholder="#60a5fa" onChange={(e) => set('secondary', e.target.value)} />
-                  {f.secondary && <button type="button" className="btn sm ghost" onClick={() => set('secondary', '')}>افتراضي</button>}
+                  <input type="color" value={isHex(f.secondary) ? f.secondary : DEFAULT_SECONDARY} disabled={!canEdit} onChange={(e) => set('secondary', e.target.value)} className="br-color-input" />
+                  <input className="input" dir="ltr" value={f.secondary} maxLength={7} disabled={!canEdit} placeholder="#60a5fa" onChange={(e) => set('secondary', e.target.value)} />
+                  {canEdit && f.secondary && <button type="button" className="btn sm ghost" onClick={() => set('secondary', '')}>افتراضي</button>}
                 </div>
               </Field>
             </div>
@@ -194,29 +202,31 @@ export default function Branding() {
             <h3 className="br-card-title">📞 التواصل والرسالة</h3>
             <div className="row">
               <Field label="رقم الهاتف للتواصل">
-                <input className="input" dir="ltr" value={f.phone} maxLength={25} placeholder="0555 00 00 00" onChange={(e) => set('phone', e.target.value)} />
+                <input className="input" dir="ltr" value={f.phone} maxLength={25} disabled={!canEdit} placeholder="0555 00 00 00" onChange={(e) => set('phone', e.target.value)} />
               </Field>
               <Field label="رقم WhatsApp">
-                <input className="input" dir="ltr" value={f.whatsapp} maxLength={25} placeholder="213555000000" onChange={(e) => set('whatsapp', e.target.value)} />
+                <input className="input" dir="ltr" value={f.whatsapp} maxLength={25} disabled={!canEdit} placeholder="213555000000" onChange={(e) => set('whatsapp', e.target.value)} />
               </Field>
             </div>
             <Field label="عنوان المكتب">
-              <input className="input" value={f.address} maxLength={200} placeholder="مثال: الجزائر العاصمة — باب الزوار" onChange={(e) => set('address', e.target.value)} />
+              <input className="input" value={f.address} maxLength={200} disabled={!canEdit} placeholder="مثال: الجزائر العاصمة — باب الزوار" onChange={(e) => set('address', e.target.value)} />
             </Field>
             <Field label="رسالة ترحيبية قصيرة للزبائن">
-              <textarea className="input" rows={2} maxLength={300} value={f.welcome} placeholder="مثال: مرحبًا بكم في مكتبنا — شحن آمن من الصين إلى الجزائر" onChange={(e) => set('welcome', e.target.value)} />
+              <textarea className="input" rows={2} maxLength={300} value={f.welcome} disabled={!canEdit} placeholder="مثال: مرحبًا بكم في مكتبنا — شحن آمن من الصين إلى الجزائر" onChange={(e) => set('welcome', e.target.value)} />
             </Field>
             <label className="br-toggle">
-              <input type="checkbox" checked={!!f.show_contact} onChange={(e) => set('show_contact', e.target.checked)} />
+              <input type="checkbox" checked={!!f.show_contact} disabled={!canEdit} onChange={(e) => set('show_contact', e.target.checked)} />
               <span>إظهار معلومات التواصل (الهاتف / WhatsApp / العنوان) في صفحة التتبع العامة</span>
             </label>
             <div className="small muted">عند إلغاء التفعيل لن تظهر أي معلومات تواصل للزبون في صفحة التتبع.</div>
           </Card>
 
-          <div className="br-save-row">
-            <button type="button" className="btn primary" onClick={save} disabled={busy}>{busy ? 'جاري الحفظ…' : '💾 حفظ التغييرات'}</button>
-            {orig && <button type="button" className="btn" onClick={() => { setF(orig); setOk(''); setErr('') }} disabled={busy}>إلغاء التعديلات</button>}
-          </div>
+          {canEdit && (
+            <div className="br-save-row">
+              <button type="button" className="btn primary" onClick={save} disabled={busy}>{busy ? 'جاري الحفظ…' : '💾 حفظ التغييرات'}</button>
+              {orig && <button type="button" className="btn" onClick={() => { setF(orig); setOk(''); setErr('') }} disabled={busy}>إلغاء التعديلات</button>}
+            </div>
+          )}
         </div>
 
         <div className="branding-preview">

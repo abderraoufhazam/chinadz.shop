@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { saveImage } from '../util.js'
+import { canEditBranding, cleanupUnusedBrandFile } from '../branding-util.js'
 
 const router = Router()
 // صاحب المكتب/الدور المخوّل فقط (مدير/موظف) — لا مسافر ولا زبون
@@ -51,8 +52,10 @@ router.get('/', async (req, res) => {
 })
 
 // حفظ إعدادات الهوية — office_id يُقرأ من الجلسة فقط (لا يُقبل من الطلب)
+// الصلاحية: مدير المكتب الصيني فقط (الخادم يفرضها؛ القراءة متاحة لموظفي المكتب)
 router.put('/', async (req, res) => {
   try {
+    if (!canEditBranding(req.user)) return res.status(403).json({ error: 'تعديل الهوية التجارية متاح لمدير المكتب الصيني فقط' })
     const o = await db.prepare(`SELECT ${BRAND_COLS} FROM offices WHERE id=?`).get(req.user.office_id)
     if (!o) return res.status(404).json({ error: 'المكتب غير موجود' })
     const b = req.body || {}
@@ -107,16 +110,20 @@ router.put('/', async (req, res) => {
       return res.status(400).json({ error: 'أضف رقم هاتف أو WhatsApp أو عنوانًا أولًا، أو ألغِ خيار إظهار معلومات التواصل' })
     }
 
-    // الشعار: يُرفع أولًا ولا تُحدَّث القاعدة إلا بعد نجاح الرفع (لا يُحذف القديم أبدًا)
+    // الشعار: يُرفع أولًا ولا تُحدَّث القاعدة إلا بعد نجاح الرفع (لا يُحذف القديم عند الفشل)
     let logo = o.logo
-    if (b.logo !== undefined && b.logo !== null && b.logo !== '' && String(b.logo) !== o.logo) {
-      const v = String(b.logo)
-      if (!v.startsWith('data:')) return res.status(400).json({ error: 'صورة الشعار غير صالحة — أعد رفع الصورة' })
-      const chk = validateImage(v, 2 * 1024 * 1024, 'الشعار')
-      if (chk.error) return res.status(400).json({ error: chk.error })
-      const saved = await saveImage(v, { prefix: `branding/${o.id}` })
-      if (!saved || String(saved).startsWith('data:')) return res.status(500).json({ error: 'تعذر رفع الشعار — حاول مجددًا' })
-      logo = saved
+    if (b.logo !== undefined) {
+      if (b.logo === null || b.logo === '') {
+        logo = null // إزالة الشعار — يُحذف الملف القديم بعد نجاح الحفظ فقط
+      } else if (String(b.logo) !== o.logo) {
+        const v = String(b.logo)
+        if (!v.startsWith('data:')) return res.status(400).json({ error: 'صورة الشعار غير صالحة — أعد رفع الصورة' })
+        const chk = validateImage(v, 2 * 1024 * 1024, 'الشعار')
+        if (chk.error) return res.status(400).json({ error: chk.error })
+        const saved = await saveImage(v, { prefix: `branding/${o.id}` })
+        if (!saved || String(saved).startsWith('data:')) return res.status(500).json({ error: 'تعذر رفع الشعار — حاول مجددًا' })
+        logo = saved
+      }
     }
 
     // صورة الغلاف (اختيارية) — null/'' يعني إزالتها
@@ -138,6 +145,10 @@ router.put('/', async (req, res) => {
       'UPDATE offices SET name=?, logo=?, phone=?, brand_primary=?, brand_secondary=?, brand_cover=?, brand_whatsapp=?, brand_address=?, brand_welcome=?, brand_show_contact=? WHERE id=?'
     ).run(name, logo, phone.val, primary.val, secondary.val, cover, whatsapp.val, address.val, welcome.val, showContact, o.id)
     await audit(req.user, 'office.branding', 'office', o.id)
+
+    // تنظيف الصور القديمة بعد نجاح الحفظ فقط (الشعار/الغلاف المستبدل أو المُزال)
+    if (o.logo && o.logo !== logo) await cleanupUnusedBrandFile(o.logo)
+    if (o.brand_cover && o.brand_cover !== cover) await cleanupUnusedBrandFile(o.brand_cover)
 
     const fresh = await db.prepare(`SELECT ${BRAND_COLS} FROM offices WHERE id=?`).get(o.id)
     res.json({ branding: shape(fresh) })

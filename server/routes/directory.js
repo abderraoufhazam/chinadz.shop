@@ -3,6 +3,7 @@ import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { requireActiveSubscription } from '../subscription.js'
 import { uid, makeClientCode, saveImage, hashPassword } from '../util.js'
+import { canEditBranding, cleanupUnusedBrandFile } from '../branding-util.js'
 
 const router = Router()
 router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription)
@@ -207,19 +208,23 @@ router.put('/travelers/:id', async (req, res) => {
 })
 
 router.put('/office-logo', async (req, res) => {
-  if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  // تعديل هوية المكتب: مدير المكتب الصيني فقط
+  if (!canEditBranding(req.user)) return res.status(403).json({ error: 'تعديل الهوية التجارية متاح لمدير المكتب الصيني فقط' })
   const { logo } = req.body
   let saved = null
   if (logo) {
-    try { saved = await saveImage(String(logo)) } catch { return res.status(400).json({ error: 'الصورة كبيرة جدًا (الحد 8 م.ب)' }) }
+    try { saved = await saveImage(String(logo), { prefix: `branding/${req.user.office_id}` }) } catch { return res.status(400).json({ error: 'الصورة كبيرة جدًا (الحد 8 م.ب)' }) }
   }
+  const old = await db.prepare('SELECT logo FROM offices WHERE id=?').get(req.user.office_id)
   await db.prepare('UPDATE offices SET logo=? WHERE id=?').run(saved, req.user.office_id)
   await audit(req.user, 'office.logo', 'office', req.user.office_id)
+  // بعد نجاح التحديث فقط: احذف الشعار القديم إن لم يعد مستخدمًا
+  if (old && old.logo && old.logo !== saved) await cleanupUnusedBrandFile(old.logo)
   res.json({ ok: true, logo: saved })
 })
 
 router.put('/office-name', async (req, res) => {
-  if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
+  if (!canEditBranding(req.user)) return res.status(403).json({ error: 'تعديل الهوية التجارية متاح لمدير المكتب الصيني فقط' })
   const name = String(req.body.name || '').trim()
   if (!name) return res.status(400).json({ error: 'أدخل اسم المكتب' })
   const ex = await db.prepare('SELECT * FROM offices WHERE name=?').get(name)

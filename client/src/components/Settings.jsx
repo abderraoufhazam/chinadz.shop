@@ -9,6 +9,8 @@ export default function Settings({ onClose }) {
   const isOffice = user?.role === 'manager' || user?.role === 'staff'
   const canChina = ['china', 'all'].includes(user?.branch)
   const isChinaOffice = isOffice && canChina
+  // تعديل بيانات المكتب/شعاره: مدير المكتب الصيني فقط (الإعدادات القديمة)
+  const canEditOfficeInfo = user?.role === 'manager' && canChina
   const isTraveler = user?.role === 'traveler'
 
   const [officeName, setOfficeName] = useState(user?.office?.name || '')
@@ -44,7 +46,7 @@ export default function Settings({ onClose }) {
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try {
-      if (isChinaOffice && officeName.trim() && officeName.trim() !== (user?.office?.name || '')) {
+      if (canEditOfficeInfo && officeName.trim() && officeName.trim() !== (user?.office?.name || '')) {
         await api.put('/directory/office-name', { name: officeName.trim() })
       }
       if (newPw) {
@@ -87,7 +89,7 @@ export default function Settings({ onClose }) {
 
       {(isChinaOffice || isTraveler) && (
         <form onSubmit={submit}>
-          {isChinaOffice && (
+          {canEditOfficeInfo && (
             <>
               <h3>🏢 بيانات المكتب</h3>
               <div className="row">

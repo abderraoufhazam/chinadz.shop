@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useAuth } from '../AuthContext'
 import { Modal, fmt, fmtDate, imgSrc } from './ui'
 
@@ -32,7 +33,8 @@ export default function Invoice({ shipment, type, allocation, onClose }) {
   const date = fmtDate(shipment.created_at)
   const codeLine = a ? `${shipment.code} • ${a.code}` : shipment.code
 
-  return (
+  return createPortal(
+    <div className="invoice-print-portal">
     <Modal title={isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'} onClose={onClose}>
       <div className="invoice-sheet" dir="rtl" style={invStyle}>
         <div className="inv-header" style={invHeaderStyle}>
@@ -83,5 +85,7 @@ export default function Invoice({ shipment, type, allocation, onClose }) {
         <button className="btn primary" onClick={() => window.print()}>🖨 طباعة</button>
       </div>
     </Modal>
+    </div>,
+    document.body
   )
 }
