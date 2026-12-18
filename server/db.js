@@ -37,6 +37,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS offices (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    subdomain TEXT,
     city_china TEXT,
     city_algeria TEXT,
     address_china TEXT,
@@ -328,7 +329,9 @@ const MIGRATIONS = [
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_whatsapp TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_address TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_welcome TEXT',
-  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_show_contact BOOLEAN DEFAULT false'
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_show_contact BOOLEAN DEFAULT false',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS subdomain TEXT',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_offices_subdomain ON offices (subdomain)'
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====

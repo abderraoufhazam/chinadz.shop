@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { makeSerialCode } from '../util.js'
+import { ROOT_DOMAIN, RESERVED_SUBDOMAINS, normalizeSubdomainInput, slugProblem, suggestSubdomain, probeSubdomain } from '../office-host.js'
 
 const router = Router()
 router.use(requireAuth, requireRole('admin'))
@@ -104,12 +105,12 @@ router.get('/platform/office/:id', async (req, res) => {
   `).get(o.id)
   const clients = (await db.prepare('SELECT COUNT(*)::int c FROM clients WHERE office_id=?').get(o.id)).c
   const travelers = (await db.prepare('SELECT COUNT(*)::int c FROM travelers WHERE office_id=?').get(o.id)).c
-  res.json({ office: { id: o.id, name: o.name, status: o.status, created_at: o.created_at }, metrics: m, clients, travelers })
+  res.json({ office: { id: o.id, name: o.name, status: o.status, subdomain: o.subdomain || '', created_at: o.created_at }, metrics: m, clients, travelers })
 })
 
 router.get('/platform/comparison', async (req, res) => {
   const rows = await db.prepare(`
-    SELECT o.id, o.name, o.status,
+    SELECT o.id, o.name, o.status, o.subdomain,
       (SELECT COUNT(*)::int FROM shipments s WHERE s.office_id=o.id) AS shipments,
       (SELECT COUNT(*)::int FROM clients c WHERE c.office_id=o.id) AS clients,
       (SELECT COUNT(*)::int FROM travelers t WHERE t.office_id=o.id) AS travelers,
@@ -120,6 +121,58 @@ router.get('/platform/comparison', async (req, res) => {
   `).all()
   const offices = rows.map((r) => ({ ...r, delivery_rate: r.shipments ? Math.round((r.delivered / r.shipments) * 100) : 0, avg_days: r.avg_days || 0 }))
   res.json({ offices })
+})
+
+// ===== النطاقات الفرعية للمكاتب (مدير المنصة فقط) =====
+// إنشاء/تغيير النطاق الفرعي — لا تستطيع المكاتب تغييره بنفسها
+router.get('/offices/:id/subdomain', async (req, res) => {
+  try {
+    const o = await db.prepare('SELECT id, name, subdomain FROM offices WHERE id=?').get(req.params.id)
+    if (!o) return res.status(404).json({ error: 'المكتب غير موجود' })
+    let suggestion = ''
+    if (!o.subdomain) { try { suggestion = await suggestSubdomain(o.name, o.id) } catch {} }
+    res.json({
+      office_id: o.id,
+      subdomain: o.subdomain || '',
+      url: o.subdomain ? `https://${o.subdomain}.${ROOT_DOMAIN}` : null,
+      suggestion: suggestion || '',
+      root: ROOT_DOMAIN,
+      reserved: RESERVED_SUBDOMAINS
+    })
+  } catch { res.status(500).json({ error: 'تعذر تحميل بيانات النطاق الفرعي' }) }
+})
+
+router.put('/offices/:id/subdomain', async (req, res) => {
+  try {
+    const o = await db.prepare('SELECT id, name, subdomain FROM offices WHERE id=?').get(req.params.id)
+    if (!o) return res.status(404).json({ error: 'المكتب غير موجود' })
+    const slug = normalizeSubdomainInput(req.body?.subdomain)
+    if (slug === 'www') return res.status(400).json({ error: 'هذا الاسم محجوز — اختر اسمًا آخر' })
+    const prob = slugProblem(slug)
+    if (prob) return res.status(400).json({ error: prob })
+    const dup = await db.prepare('SELECT id FROM offices WHERE subdomain=? AND id<>?').get(slug, o.id)
+    if (dup) return res.status(409).json({ error: 'هذا النطاق الفرعي مستخدم من مكتب آخر' })
+    try {
+      await db.prepare('UPDATE offices SET subdomain=? WHERE id=?').run(slug, o.id)
+    } catch (e) {
+      if (e && e.code === '23505') return res.status(409).json({ error: 'هذا النطاق الفرعي مستخدم من مكتب آخر' })
+      throw e
+    }
+    await audit(req.user, 'office.subdomain', 'office', o.id, { from: o.subdomain || null, to: slug })
+    res.json({ office_id: o.id, subdomain: slug, url: `https://${slug}.${ROOT_DOMAIN}` })
+  } catch { res.status(500).json({ error: 'تعذر حفظ النطاق الفرعي — حاول لاحقًا' }) }
+})
+
+// فحص حيّ لحالة النطاق: فعال (DNS+HTTPS يعمل ويشير للمكتب) / غير مهيأ / غير متاح
+router.get('/offices/:id/subdomain/status', async (req, res) => {
+  try {
+    const o = await db.prepare('SELECT id, name, subdomain FROM offices WHERE id=?').get(req.params.id)
+    if (!o) return res.status(404).json({ error: 'المكتب غير موجود' })
+    const checked_at = new Date().toISOString()
+    if (!o.subdomain) return res.json({ status: 'unavailable', url: null, checked_at })
+    const pr = await probeSubdomain(o.subdomain)
+    res.json({ status: pr.ok ? 'active' : 'pending', url: `https://${o.subdomain}.${ROOT_DOMAIN}`, http: pr.http, checked_at })
+  } catch { res.status(500).json({ error: 'تعذر فحص حالة النطاق' }) }
 })
 
 export default router

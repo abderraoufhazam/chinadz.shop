@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { db } from '../db.js'
 import { STAGE_LABELS, STAGE_ORDER } from '../util.js'
+import { PUBLIC_OFFICE_COLS, publicOffice } from '../office-public.js'
 
 const router = Router()
 
@@ -46,10 +47,27 @@ router.get('/:code', async (req, res) => {
       return res.status(400).json({ error: 'صيغة الكود غير صحيحة — الكود يبدأ بـ CD- ويتكون من 8 خانات، مثال: CD-AB12CD34' })
     }
 
-    const s = await db.prepare(
-      'SELECT id, code, description, pieces, weight_kg, status, traveler_departure_date, expected_arrival, created_at, office_id FROM shipments WHERE code=?'
-    ).get(code)
-    if (!s) return res.status(404).json({ error: 'لم نعثر على شحنة بهذا الكود — تأكد من الكود وحاول مرة أخرى' })
+    // على النطاق الفرعي: المكتب يُحدَّد من Host فقط، والبحث محصور في شحنات ذلك المكتب
+    // (لا يُقبل office_id من المتصفح، ولا يمكن الوصول لشحنة مكتب آخر)
+    const oh = req.officeHost || {}
+    if (oh.kind !== 'main' && !oh.office) {
+      return res.status(404).json({ error: 'هذا النطاق الفرعي غير مسجل' })
+    }
+    const scopedOffice = oh.kind === 'subdomain' ? oh.office : null
+    const s = scopedOffice
+      ? await db.prepare(
+          'SELECT id, code, description, pieces, weight_kg, status, traveler_departure_date, expected_arrival, created_at, office_id FROM shipments WHERE code=? AND office_id=?'
+        ).get(code, scopedOffice.id)
+      : await db.prepare(
+          'SELECT id, code, description, pieces, weight_kg, status, traveler_departure_date, expected_arrival, created_at, office_id FROM shipments WHERE code=?'
+        ).get(code)
+    if (!s) {
+      return res.status(404).json({
+        error: scopedOffice
+          ? 'لم نعثر على شحنة بهذا الكود في هذا المكتب — تأكد من الكود وحاول مرة أخرى'
+          : 'لم نعثر على شحنة بهذا الكود — تأكد من الكود وحاول مرة أخرى'
+      })
+    }
 
     const rows = await db.prepare('SELECT stage, status, photo, done_at FROM tracking_stages WHERE shipment_id=?').all(s.id)
     const map = Object.fromEntries(rows.map((r) => [r.stage, r]))
@@ -76,21 +94,9 @@ router.get('/:code', async (req, res) => {
 
     const lastUpdate = stages.map((x) => x.done_at).filter(Boolean).sort().slice(-1)[0] || null
     const meta = PUBLIC_STATUS[s.status] || { label: 'شحنتك قيد التتبع', tone: 'blue' }
-    const o = await db.prepare('SELECT name, logo, phone, brand_primary, brand_secondary, brand_cover, brand_welcome, brand_show_contact, brand_whatsapp, brand_address FROM offices WHERE id=?').get(s.office_id)
+    const o = await db.prepare(`SELECT ${PUBLIC_OFFICE_COLS} FROM offices WHERE id=?`).get(s.office_id)
     // هوية عامة فقط: الاسم/الشعار/الألوان/الترحيب، ومعلومات التواصل فقط إن فعّلها المكتب
-    const office = o ? {
-      name: o.name,
-      logo: o.logo || null,
-      primary: o.brand_primary || null,
-      secondary: o.brand_secondary || null,
-      cover: o.brand_cover || null,
-      welcome: o.brand_welcome || null,
-      contact: o.brand_show_contact ? {
-        phone: o.phone || null,
-        whatsapp: o.brand_whatsapp || null,
-        address: o.brand_address || null
-      } : null
-    } : null
+    const office = publicOffice(o)
 
     // منع تخزين النتائج مؤقتًا (الكود جزء من الرابط)
     res.set('Cache-Control', 'no-store')

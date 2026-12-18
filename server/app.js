@@ -14,6 +14,8 @@ import statsRouter from './routes/stats.js'
 import warehouseRouter from './routes/warehouse.js'
 import travelerRouter from './routes/traveler.js'
 import brandingRouter from './routes/branding.js'
+import publicRouter from './routes/public.js'
+import { attachOfficeHost } from './office-host.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -43,11 +45,32 @@ app.use((req, res, next) => {
   next()
 })
 
+app.use(attachOfficeHost)
+
+// ===== حارس النطاقات الفرعية =====
+// على نطاق مكتب فرعي: فقط التتبع العام وهوية المكتب (لا حسابات/إدارة/بيانات مكاتب أخرى)
+// المكتب يُحدَّد من Host فقط — لا يُقبل office_id من المتصفح
+app.use('/api', (req, res, next) => {
+  const oh = req.officeHost || {}
+  if (oh.kind === 'main') return next()
+  if (!oh.office) return res.status(404).json({ error: 'هذا النطاق الفرعي غير مسجل', subdomain: oh.slug || null })
+  const p = String(req.originalUrl || '').split('?')[0].replace(/^\/api/, '')
+  const allowed = p === '/health' || p === '/public/office' || p === '/tracking' || p.startsWith('/tracking/')
+  if (!allowed) {
+    return res.status(403).json({
+      error: 'هذا المسار غير متاح على النطاق الفرعي — استخدم الموقع الرئيسي www.chinadz.shop',
+      main: 'https://www.chinadz.shop'
+    })
+  }
+  next()
+})
+
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/directory', directoryRouter)
 app.use('/api/shipments', shipmentsRouter)
 app.use('/api/tracking', trackingRouter)
+app.use('/api/public', publicRouter)
 app.use('/api/subscriptions', subscriptionsRouter)
 app.use('/api/cron', cronRouter)
 app.use('/api/stats', statsRouter)
@@ -95,6 +118,24 @@ app.get('/api/photo/:key', requireAuth, async (req, res) => {
 })
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'المسار غير موجود' }))
+
+// نطاق فرعي غير مسجل: صفحة عربية واضحة بدل عرض الموقع الرئيسي (على Vercel تعالجها الواجهة أيضًا)
+function escHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+function unknownSubdomainHtml(slug) {
+  const safe = escHtml(slug || '')
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>نطاق فرعي غير مسجل — ChinaDz</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;font-family:Tajawal,"Segoe UI",Tahoma,Arial,sans-serif;background:radial-gradient(900px 450px at 85% -10%,rgba(255,255,255,.28),transparent 60%),linear-gradient(135deg,#1d4ed8,#60a5fa)}.wrap{max-width:480px;width:100%;text-align:center;color:#fff}.card{background:#fff;color:#0f172a;border-radius:18px;padding:2rem 1.4rem;box-shadow:0 20px 50px rgba(2,6,23,.25)}.ico{font-size:2.8rem;margin-bottom:.4rem}h1{font-size:1.3rem;margin:.4rem 0 1rem}.host{display:inline-block;direction:ltr;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:10px;padding:.35rem .7rem;font-weight:700;margin-bottom:1rem}p{color:#475569;line-height:1.8;font-size:.92rem;margin:0 0 1.2rem}a.btn{display:inline-block;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;text-decoration:none;font-weight:700;padding:.7rem 1.2rem;border-radius:12px}.foot{margin-top:1rem;font-size:.8rem;opacity:.9}</style></head><body><div class="wrap"><div class="card"><div class="ico">🌐</div><h1>هذا النطاق الفرعي غير مسجل</h1><div class="host">${safe}.chinadz.shop</div><p>النطاق الفرعي غير مرتبط بأي مكتب على منصة ChinaDz.<br>إذا كنت تبحث عن شحنتك، استخدم الموقع الرئيسي.</p><a class="btn" href="https://www.chinadz.shop/track">تتبع شحنتك من الموقع الرئيسي</a></div><div class="foot">ChinaDz — منصة شحن السلع من الصين إلى الجزائر</div></div></body></html>`
+}
+app.use((req, res, next) => {
+  const oh = req.officeHost || {}
+  if (oh.kind !== 'main' && !oh.office && req.method === 'GET' && !String(req.originalUrl || '').startsWith('/api/')) {
+    res.status(404).type('html').send(unknownSubdomainHtml(oh.slug))
+    return
+  }
+  next()
+})
 
 const dist = path.join(__dirname, '..', 'public')
 app.use(express.static(dist))

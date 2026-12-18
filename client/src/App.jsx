@@ -12,6 +12,21 @@ import PlatformDashboard from './pages/PlatformDashboard'
 import Warehouse from './pages/Warehouse'
 import Branding from './pages/Branding'
 import ExpiredPage from './components/ExpiredPage'
+import SubdomainApp from './pages/SubdomainApp'
+
+const ROOT_DOMAIN = 'chinadz.shop'
+
+// تحديد وضع النطاق من عنوان المتصفح فقط (الخادم هو من يحدد المكتب من Host)
+function detectOfficeHost() {
+  const host = String(window.location.hostname || '').toLowerCase().replace(/\.$/, '')
+  if (host === ROOT_DOMAIN || host === 'www.' + ROOT_DOMAIN) return { type: 'main' }
+  if (host.endsWith('.' + ROOT_DOMAIN)) {
+    const prefix = host.slice(0, -(ROOT_DOMAIN.length + 1))
+    if (!prefix || prefix === 'www') return { type: 'main' }
+    return { type: 'subdomain', slug: prefix }
+  }
+  return { type: 'main' }
+}
 
 function homeOf(user) {
   if (!user) return '/login'
@@ -30,6 +45,13 @@ function ChinaGate() {
 }
 
 export default function App() {
+  const oh = detectOfficeHost()
+  // على نطاق فرعي لمكتب: صفحة تتبع عامة فقط بهوية المكتب — لا لوحات ولا تسجيل دخول
+  if (oh.type === 'subdomain') return <SubdomainApp slug={oh.slug} />
+  return <MainApp />
+}
+
+function MainApp() {
   const { user, loading } = useAuth()
   if (loading) return <div className="loading-screen">جاري التحميل…</div>
   return (

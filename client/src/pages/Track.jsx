@@ -27,7 +27,7 @@ function fmtDateOnly(v) {
   return d.toLocaleDateString('ar-DZ', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-export default function Track() {
+export default function Track({ preloadedOffice = null, scoped = false }) {
   const { code: paramCode } = useParams()
   const nav = useNavigate()
   const [input, setInput] = useState('')
@@ -48,7 +48,7 @@ export default function Track() {
       setData(r.data.shipment)
     } catch (e) {
       const st = e?.response?.status
-      if (st === 404) setError('لم نعثر على شحنة بهذا الكود — تأكد من الكود وحاول مرة أخرى')
+      if (st === 404) setError(scoped ? `لم نعثر على شحنة بهذا الكود${preloadedOffice?.name ? ' في ' + preloadedOffice.name : ''} — تأكد من الكود وحاول مرة أخرى` : 'لم نعثر على شحنة بهذا الكود — تأكد من الكود وحاول مرة أخرى')
       else if (st === 400) setError(e?.response?.data?.error || 'صيغة الكود غير صحيحة')
       else if (st === 429) setError('محاولات كثيرة — يرجى المحاولة بعد قليل')
       else setError('تعذر الاتصال بالخادم — تحقق من الإنترنت وحاول مجددًا')
@@ -59,9 +59,11 @@ export default function Track() {
 
   useEffect(() => {
     const prev = document.title
-    document.title = 'تتبع شحنتك — ChinaDz'
+    const name = data?.office?.name || preloadedOffice?.name || ''
+    document.title = name ? `تتبع شحنتك — ${name}` : 'تتبع شحنتك — ChinaDz'
     return () => { document.title = prev }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.office?.name, preloadedOffice?.name])
 
   useEffect(() => {
     if (paramCode) {
@@ -88,7 +90,7 @@ export default function Track() {
   const doneCount = data ? data.stages.filter((s) => s.state === 'done').length : 0
   const totalCount = data ? data.stages.length : 0
   const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0
-  const officeBrand = data?.office || null
+  const officeBrand = data?.office || preloadedOffice || null
   const pageStyle = officeBrand && (officeBrand.primary || officeBrand.secondary)
     ? { '--trk-brand': officeBrand.primary || '#1d4ed8', '--trk-brand2': officeBrand.secondary || '#60a5fa' }
     : undefined
@@ -102,13 +104,13 @@ export default function Track() {
             <span className="trk-logo">CD</span>
             <div>
               <div className="trk-brand-name">ChinaDz</div>
-              <div className="trk-brand-sub">تتبع شحنتك من الصين إلى الجزائر</div>
+              <div className="trk-brand-sub">{scoped && officeBrand ? `تتبع شحنات ${officeBrand.name}` : 'تتبع شحنتك من الصين إلى الجزائر'}</div>
             </div>
           </div>
-          {data?.office && (
+          {officeBrand && (
             <div className="trk-office">
-              {data.office.logo ? <img className="trk-office-logo" src={imgSrc(data.office.logo)} alt="" /> : null}
-              <span className="trk-office-name">{data.office.name}</span>
+              {officeBrand.logo ? <img className="trk-office-logo" src={imgSrc(officeBrand.logo)} alt="" /> : null}
+              <span className="trk-office-name">{officeBrand.name}</span>
             </div>
           )}
         </header>
@@ -136,8 +138,10 @@ export default function Track() {
               {loading ? '…' : '🔍 تتبع'}
             </button>
           </div>
-          <div className="trk-search-hint">أدخل الكود المكوّن من 11 خانة (مثال: CD-AB12CD34)</div>
+          <div className="trk-search-hint">{scoped && officeBrand ? `هذه الصفحة خاصة بشحنات ${officeBrand.name} — أدخل الكود المكوّن من 11 خانة` : 'أدخل الكود المكوّن من 11 خانة (مثال: CD-AB12CD34)'}</div>
         </form>
+
+        {!loading && officeBrand?.welcome && <div className="trk-welcome">👋 {officeBrand.welcome}</div>}
 
         {loading && (
           <div className="trk-state">
@@ -153,14 +157,16 @@ export default function Track() {
           <div className="trk-empty">
             <div className="trk-empty-ico">📦</div>
             <div className="trk-empty-title">تابع شحنتك بسهولة</div>
-            <div className="trk-empty-sub">أدخل كود الشحنة الذي زوّدك به المكتب أعلاه لعرض حالتها ومحطاتها لحظة بلحظة.</div>
+            <div className="trk-empty-sub">
+              {scoped && officeBrand
+                ? `أدخل كود الشحنة الذي زوّدك به ${officeBrand.name} لعرض حالتها ومحطاتها لحظة بلحظة.`
+                : 'أدخل كود الشحنة الذي زوّدك به المكتب أعلاه لعرض حالتها ومحطاتها لحظة بلحظة.'}
+            </div>
           </div>
         )}
 
         {!loading && data && (
           <>
-            {officeBrand?.welcome && <div className="trk-welcome">👋 {officeBrand.welcome}</div>}
-
             <div className="trk-card trk-hero">
               <div className="trk-hero-top">
                 <div>
@@ -239,24 +245,24 @@ export default function Track() {
                 <div className="trk-updated">آخر تحديث: {fmtDateTime(data.last_update_at)}</div>
               )}
             </div>
-
-            {contact && (contact.phone || contact.whatsapp || contact.address) && (
-              <div className="trk-card trk-contact">
-                <h3 className="trk-card-title">📞 تواصل معنا</h3>
-                {contact.phone && (
-                  <a className="trk-contact-row" href={'tel:' + String(contact.phone).replace(/\s/g, '')}>
-                    📱 <span dir="ltr">{contact.phone}</span>
-                  </a>
-                )}
-                {contact.whatsapp && (
-                  <a className="trk-contact-row" href={'https://wa.me/' + String(contact.whatsapp).replace(/[^\d]/g, '')} target="_blank" rel="noreferrer">
-                    💬 واتساب: <span dir="ltr">{contact.whatsapp}</span>
-                  </a>
-                )}
-                {contact.address && <div className="trk-contact-row">📍 {contact.address}</div>}
-              </div>
-            )}
           </>
+        )}
+
+        {!loading && contact && (contact.phone || contact.whatsapp || contact.address) && (
+          <div className="trk-card trk-contact">
+            <h3 className="trk-card-title">📞 تواصل معنا</h3>
+            {contact.phone && (
+              <a className="trk-contact-row" href={'tel:' + String(contact.phone).replace(/\s/g, '')}>
+                📱 <span dir="ltr">{contact.phone}</span>
+              </a>
+            )}
+            {contact.whatsapp && (
+              <a className="trk-contact-row" href={'https://wa.me/' + String(contact.whatsapp).replace(/[^\d]/g, '')} target="_blank" rel="noreferrer">
+                💬 واتساب: <span dir="ltr">{contact.whatsapp}</span>
+              </a>
+            )}
+            {contact.address && <div className="trk-contact-row">📍 {contact.address}</div>}
+          </div>
         )}
 
         <footer className="trk-foot">
