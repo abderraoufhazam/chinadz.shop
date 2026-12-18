@@ -88,9 +88,14 @@ export default function Track() {
   const doneCount = data ? data.stages.filter((s) => s.state === 'done').length : 0
   const totalCount = data ? data.stages.length : 0
   const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0
+  const officeBrand = data?.office || null
+  const pageStyle = officeBrand && (officeBrand.primary || officeBrand.secondary)
+    ? { '--trk-brand': officeBrand.primary || '#1d4ed8', '--trk-brand2': officeBrand.secondary || '#60a5fa' }
+    : undefined
+  const contact = officeBrand?.contact || null
 
   return (
-    <div className="trk-page">
+    <div className="trk-page" style={pageStyle}>
       <div className="trk-wrap">
         <header className="trk-head">
           <div className="trk-brand">
@@ -107,6 +112,10 @@ export default function Track() {
             </div>
           )}
         </header>
+
+        {officeBrand?.cover && (
+          <div className="trk-cover"><img src={imgSrc(officeBrand.cover)} alt="" /></div>
+        )}
 
         <form className="trk-search" onSubmit={submit} noValidate>
           <label className="trk-search-label" htmlFor="trk-code">كود الشحنة</label>
@@ -150,6 +159,8 @@ export default function Track() {
 
         {!loading && data && (
           <>
+            {officeBrand?.welcome && <div className="trk-welcome">👋 {officeBrand.welcome}</div>}
+
             <div className="trk-card trk-hero">
               <div className="trk-hero-top">
                 <div>
@@ -228,6 +239,23 @@ export default function Track() {
                 <div className="trk-updated">آخر تحديث: {fmtDateTime(data.last_update_at)}</div>
               )}
             </div>
+
+            {contact && (contact.phone || contact.whatsapp || contact.address) && (
+              <div className="trk-card trk-contact">
+                <h3 className="trk-card-title">📞 تواصل معنا</h3>
+                {contact.phone && (
+                  <a className="trk-contact-row" href={'tel:' + String(contact.phone).replace(/\s/g, '')}>
+                    📱 <span dir="ltr">{contact.phone}</span>
+                  </a>
+                )}
+                {contact.whatsapp && (
+                  <a className="trk-contact-row" href={'https://wa.me/' + String(contact.whatsapp).replace(/[^\d]/g, '')} target="_blank" rel="noreferrer">
+                    💬 واتساب: <span dir="ltr">{contact.whatsapp}</span>
+                  </a>
+                )}
+                {contact.address && <div className="trk-contact-row">📍 {contact.address}</div>}
+              </div>
+            )}
           </>
         )}
 

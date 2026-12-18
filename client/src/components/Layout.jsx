@@ -26,10 +26,13 @@ export default function Layout() {
   const canChina = ['china', 'all'].includes(user?.branch)
   const canAlgeria = ['algeria', 'all'].includes(user?.branch)
   const roleTag = isAdmin ? 'الإدارة' : isTraveler ? 'مسافر' : user?.branch === 'china' ? 'مكتب الصين' : user?.branch === 'algeria' ? 'مكتب الجزائر' : 'الإدارة'
+  const brandStyle = isOffice && user?.office && (user.office.brand_primary || user.office.brand_secondary)
+    ? { '--brand-primary': user.office.brand_primary || '#2563eb', '--brand-secondary': user.office.brand_secondary || '#60a5fa' }
+    : undefined
 
   return (
     <>
-      <div className="topbar">
+      <div className="topbar" style={brandStyle}>
         <div className="brand">
           {user?.office?.logo ? <img src={user.office.logo} alt="" className="topbar-logo" /> : <span className="logo">CD</span>}
           <span>{user?.office?.name || 'ChinaDz'}</span>
@@ -42,6 +45,7 @@ export default function Layout() {
           {canAlgeria && <NavLink to="/algeria">مكتب الجزائر</NavLink>}
           {isOffice && canChina && <NavLink to="/warehouse">المخزن</NavLink>}
           {isOffice && <NavLink to="/stats">الإحصائيات</NavLink>}
+          {isOffice && <NavLink to="/branding">🎨 الهوية التجارية</NavLink>}
         </nav>
         <div className="spacer" />
         {canChina && isOffice && <SubscriptionCountdown />}
@@ -61,7 +65,7 @@ export default function Layout() {
           <button className="btn sm logout-btn" onClick={logout} title="تسجيل الخروج">🚪 تسجيل الخروج</button>
         </div>
       </div>
-      <div className="container">
+      <div className="container" style={brandStyle}>
         <Outlet />
       </div>
       {showSummary && <BusinessSummary onClose={() => setShowSummary(false)} />}

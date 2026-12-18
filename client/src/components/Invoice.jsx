@@ -1,11 +1,21 @@
 import { useAuth } from '../AuthContext'
-import { Modal, fmt, fmtDate } from './ui'
+import { Modal, fmt, fmtDate, imgSrc } from './ui'
 
 export default function Invoice({ shipment, type, allocation, onClose }) {
   const { user } = useAuth()
   const office = user?.office || {}
   const isClient = type === 'client'
   const a = allocation || null
+
+  const brandPrimary = office.brand_primary || ''
+  const brandSecondary = office.brand_secondary || ''
+  const invStyle = brandPrimary ? { '--inv-brand': brandPrimary } : undefined
+  const invHeaderStyle = (brandPrimary || brandSecondary)
+    ? { background: `linear-gradient(135deg, ${brandPrimary || '#2563eb'}, ${brandSecondary || '#60a5fa'})` }
+    : undefined
+  const contactPhone = office.phone || ''
+  const contactWhatsapp = office.brand_whatsapp || ''
+  const contactAddress = office.brand_address || ''
 
   const price = isClient ? (shipment.client_total_final || 0) : (a ? (a.total || 0) : (shipment.traveler_total || 0))
   const personName = isClient ? shipment.client_name : (a ? a.traveler_name : shipment.traveler_name)
@@ -24,10 +34,10 @@ export default function Invoice({ shipment, type, allocation, onClose }) {
 
   return (
     <Modal title={isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'} onClose={onClose}>
-      <div className="invoice-sheet" dir="rtl">
-        <div className="inv-header">
+      <div className="invoice-sheet" dir="rtl" style={invStyle}>
+        <div className="inv-header" style={invHeaderStyle}>
           <div className="inv-brand">
-            {office.logo ? <img className="inv-logo" src={office.logo} alt={office.name || 'شعار'} /> : <span className="inv-logo-fallback">CD</span>}
+            {office.logo ? <img className="inv-logo" src={imgSrc(office.logo)} alt={office.name || 'شعار'} /> : <span className="inv-logo-fallback">CD</span>}
             <div>
               <div className="inv-office-name">{office.name || 'ChinaDz'}</div>
               <div className="inv-office-sub">منصة شحن السلع من الصين إلى الجزائر</div>
@@ -35,6 +45,14 @@ export default function Invoice({ shipment, type, allocation, onClose }) {
           </div>
           <div className="inv-type">{isClient ? 'فاتورة الزبون' : 'فاتورة المسافر'}</div>
         </div>
+
+        {(contactPhone || contactWhatsapp || contactAddress) && (
+          <div className="inv-contact">
+            {contactPhone && <span dir="ltr">📞 {contactPhone}</span>}
+            {contactWhatsapp && <span dir="ltr">💬 {contactWhatsapp}</span>}
+            {contactAddress && <span>📍 {contactAddress}</span>}
+          </div>
+        )}
 
         <div className="inv-meta">
           <span>رقم: <b dir="ltr">{codeLine}</b></span>

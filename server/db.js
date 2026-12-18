@@ -47,6 +47,13 @@ const SCHEMA = [
     rating_count INTEGER DEFAULT 0,
     subscription_code TEXT,
     logo TEXT,
+    brand_primary TEXT,
+    brand_secondary TEXT,
+    brand_cover TEXT,
+    brand_whatsapp TEXT,
+    brand_address TEXT,
+    brand_welcome TEXT,
+    brand_show_contact BOOLEAN DEFAULT false,
     status TEXT DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now()
   )`,
@@ -314,7 +321,14 @@ const MIGRATIONS = [
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_out_reason TEXT',
   'ALTER TABLE shipments ADD COLUMN IF NOT EXISTS warehouse_missing BOOLEAN DEFAULT false',
   'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS user_id TEXT',
-  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS shipment_id TEXT'
+  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS shipment_id TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_primary TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_secondary TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_cover TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_whatsapp TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_address TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_welcome TEXT',
+  'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_show_contact BOOLEAN DEFAULT false'
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====

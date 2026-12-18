@@ -10,6 +10,7 @@ import AdminPanel from './pages/AdminPanel'
 import Stats from './pages/Stats'
 import PlatformDashboard from './pages/PlatformDashboard'
 import Warehouse from './pages/Warehouse'
+import Branding from './pages/Branding'
 import ExpiredPage from './components/ExpiredPage'
 
 function homeOf(user) {
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/admin" element={<AdminPanel />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/warehouse" element={<Warehouse />} />
+        <Route path="/branding" element={<Branding />} />
         <Route path="/platform" element={<PlatformDashboard />} />
       </Route>
       <Route path="*" element={<Navigate to={homeOf(user)} replace />} />

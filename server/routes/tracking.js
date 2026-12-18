@@ -76,7 +76,21 @@ router.get('/:code', async (req, res) => {
 
     const lastUpdate = stages.map((x) => x.done_at).filter(Boolean).sort().slice(-1)[0] || null
     const meta = PUBLIC_STATUS[s.status] || { label: 'شحنتك قيد التتبع', tone: 'blue' }
-    const office = await db.prepare('SELECT name, logo FROM offices WHERE id=?').get(s.office_id)
+    const o = await db.prepare('SELECT name, logo, phone, brand_primary, brand_secondary, brand_cover, brand_welcome, brand_show_contact, brand_whatsapp, brand_address FROM offices WHERE id=?').get(s.office_id)
+    // هوية عامة فقط: الاسم/الشعار/الألوان/الترحيب، ومعلومات التواصل فقط إن فعّلها المكتب
+    const office = o ? {
+      name: o.name,
+      logo: o.logo || null,
+      primary: o.brand_primary || null,
+      secondary: o.brand_secondary || null,
+      cover: o.brand_cover || null,
+      welcome: o.brand_welcome || null,
+      contact: o.brand_show_contact ? {
+        phone: o.phone || null,
+        whatsapp: o.brand_whatsapp || null,
+        address: o.brand_address || null
+      } : null
+    } : null
 
     // منع تخزين النتائج مؤقتًا (الكود جزء من الرابط)
     res.set('Cache-Control', 'no-store')
@@ -95,7 +109,7 @@ router.get('/:code', async (req, res) => {
         last_update_at: lastUpdate,
         created_at: s.created_at,
         stages,
-        office: office ? { name: office.name, logo: office.logo || null } : null
+        office
       }
     })
   } catch (e) {

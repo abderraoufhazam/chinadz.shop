@@ -56,7 +56,7 @@ export function publicUser(u) {
 async function publicUserWithOffice(u) {
   const pu = publicUser(u)
   if (u.office_id) {
-    const office = await db.prepare('SELECT id, name, logo FROM offices WHERE id=?').get(u.office_id)
+    const office = await db.prepare('SELECT id, name, logo, phone, brand_primary, brand_secondary, brand_cover, brand_whatsapp, brand_address, brand_welcome, brand_show_contact FROM offices WHERE id=?').get(u.office_id)
     if (office) pu.office = office
   }
   return pu

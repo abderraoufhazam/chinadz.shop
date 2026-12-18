@@ -108,7 +108,8 @@ export async function saveImage(dataUrl, opts = {}) {
   const bucket = isPrivate ? 'private' : 'photos'
   if (supabaseUrl && serviceKey) {
     const ext = m[2] === 'jpeg' ? 'jpg' : m[2]
-    const name = `${crypto.randomUUID()}.${ext}`
+    const prefix = opts.prefix ? String(opts.prefix).replace(/^\/+|\/+$/g, '') + '/' : ''
+    const name = `${prefix}${crypto.randomUUID()}.${ext}`
     try {
       const r = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${name}`, {
         method: 'POST',
