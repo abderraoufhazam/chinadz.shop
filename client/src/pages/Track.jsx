@@ -1,60 +1,240 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import api from '../api'
-import { Card, Empty, imgSrc } from '../components/ui'
+import { imgSrc } from '../components/ui'
 
-const DIFF = { very_easy: 'سهل جدًا', easy: 'سهل', medium: 'متوسط', somewhat_hard: 'صعيب نوعًا ما', hard: 'صعب' }
-const DIFF_COLOR = { very_easy: 'green', easy: 'green', medium: 'amber', somewhat_hard: 'red', hard: 'red' }
+const CODE_RE = /^CD-[A-Z0-9]{8}$/
+const STAGE_ICONS = {
+  china_office: '📦',
+  china_airport: '✈️',
+  algeria_airport: '🛬',
+  customs: '🛃',
+  to_office: '🚚',
+  arrived_office: '🏢'
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (isNaN(d)) return ''
+  return d.toLocaleString('ar-DZ', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function fmtDateOnly(v) {
+  if (!v) return ''
+  const d = new Date(String(v).replace(' ', 'T'))
+  if (isNaN(d)) return String(v)
+  return d.toLocaleDateString('ar-DZ', { day: 'numeric', month: 'long', year: 'numeric' })
+}
 
 export default function Track() {
-  const { code } = useParams()
+  const { code: paramCode } = useParams()
+  const nav = useNavigate()
+  const [input, setInput] = useState('')
   const [data, setData] = useState(null)
-  const [err, setErr] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  useEffect(() => {
-    api.get(`/tracking/${code}`).then((r) => setData(r.data.shipment)).catch((e) => setErr(e.response?.data?.error || 'خطأ'))
-  }, [code])
-
-  const fmtTime = (iso) => {
-    if (!iso) return ''
-    const d = new Date(iso)
-    if (isNaN(d)) return ''
-    return d.toLocaleString('ar-DZ', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+  const load = async (raw) => {
+    const code = String(raw || '').trim().toUpperCase()
+    setData(null); setError('')
+    if (!CODE_RE.test(code)) {
+      setError('صيغة الكود غير صحيحة — الكود يبدأ بـ CD- ويتكون من 8 خانات، مثال: CD-AB12CD34')
+      return
+    }
+    setLoading(true)
+    try {
+      const r = await api.get('/tracking/' + encodeURIComponent(code))
+      setData(r.data.shipment)
+    } catch (e) {
+      const st = e?.response?.status
+      if (st === 404) setError('لم نعثر على شحنة بهذا الكود — تأكد من الكود وحاول مرة أخرى')
+      else if (st === 400) setError(e?.response?.data?.error || 'صيغة الكود غير صحيحة')
+      else if (st === 429) setError('محاولات كثيرة — يرجى المحاولة بعد قليل')
+      else setError('تعذر الاتصال بالخادم — تحقق من الإنترنت وحاول مجددًا')
+    } finally {
+      setLoading(false)
+    }
   }
 
+  useEffect(() => {
+    const prev = document.title
+    document.title = 'تتبع شحنتك — ChinaDz'
+    return () => { document.title = prev }
+  }, [])
+
+  useEffect(() => {
+    if (paramCode) {
+      const c = decodeURIComponent(paramCode).trim().toUpperCase()
+      setInput(c)
+      load(c)
+    } else {
+      setInput(''); setData(null); setError(''); setLoading(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramCode])
+
+  const submit = (e) => {
+    e.preventDefault()
+    const code = input.trim().toUpperCase()
+    if (!CODE_RE.test(code)) {
+      setError('صيغة الكود غير صحيحة — الكود يبدأ بـ CD- ويتكون من 8 خانات، مثال: CD-AB12CD34')
+      return
+    }
+    if (code === String(paramCode || '').toUpperCase()) load(code)
+    else { setError(''); setData(null); nav('/track/' + encodeURIComponent(code)) }
+  }
+
+  const doneCount = data ? data.stages.filter((s) => s.state === 'done').length : 0
+  const totalCount = data ? data.stages.length : 0
+  const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0
+
   return (
-    <div className="login-page">
-      <div className="login-box" style={{ maxWidth: 540 }}>
-        <div className="brand" style={{ marginBottom: '1rem' }}><span className="logo">CD</span> ChinaDz — تتبع السلعة</div>
-        {err && <div className="error-box">{err}</div>}
-        {!data && !err && <Empty text="جاري التحميل…" />}
-        {data && (
-          <Card>
-            <div style={{ textAlign: 'center', marginBottom: '0.5rem' }}>
-              <div className="muted small">رقم السلعة</div>
-              <h2 style={{ margin: 0, letterSpacing: 1 }} dir="ltr">{data.code}</h2>
+    <div className="trk-page">
+      <div className="trk-wrap">
+        <header className="trk-head">
+          <div className="trk-brand">
+            <span className="trk-logo">CD</span>
+            <div>
+              <div className="trk-brand-name">ChinaDz</div>
+              <div className="trk-brand-sub">تتبع شحنتك من الصين إلى الجزائر</div>
             </div>
-            <ul className="timeline">
-              {data.stages.map((st, i) => {
-                const done = st.status === 'done'
-                const current = !done && (i === 0 || data.stages[i - 1]?.status === 'done')
-                return (
-                  <li key={st.stage} className={done ? 'done' : current ? 'current' : ''}>
-                    <span className="dot" />
-                    <div>
-                      <div className="t">{st.label} {done && '✓'}</div>
-                      {done && st.airport_difficulty && (
-                        <div><span className={`badge ${DIFF_COLOR[st.airport_difficulty] || 'gray'}`}>حالة المطار: {DIFF[st.airport_difficulty]}</span></div>
+          </div>
+          {data?.office && (
+            <div className="trk-office">
+              {data.office.logo ? <img className="trk-office-logo" src={imgSrc(data.office.logo)} alt="" /> : null}
+              <span className="trk-office-name">{data.office.name}</span>
+            </div>
+          )}
+        </header>
+
+        <form className="trk-search" onSubmit={submit} noValidate>
+          <label className="trk-search-label" htmlFor="trk-code">كود الشحنة</label>
+          <div className="trk-search-row">
+            <input
+              id="trk-code"
+              className="input trk-input"
+              dir="ltr"
+              inputMode="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck="false"
+              placeholder="CD-XXXXXXXX"
+              value={input}
+              onChange={(e) => setInput(e.target.value.toUpperCase())}
+            />
+            <button type="submit" className="btn primary trk-search-btn" disabled={loading}>
+              {loading ? '…' : '🔍 تتبع'}
+            </button>
+          </div>
+          <div className="trk-search-hint">أدخل الكود المكوّن من 11 خانة (مثال: CD-AB12CD34)</div>
+        </form>
+
+        {loading && (
+          <div className="trk-state">
+            <span className="trk-spinner" /> جاري البحث عن شحنتك…
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="trk-error" role="alert">⚠️ {error}</div>
+        )}
+
+        {!loading && !error && !data && (
+          <div className="trk-empty">
+            <div className="trk-empty-ico">📦</div>
+            <div className="trk-empty-title">تابع شحنتك بسهولة</div>
+            <div className="trk-empty-sub">أدخل كود الشحنة الذي زوّدك به المكتب أعلاه لعرض حالتها ومحطاتها لحظة بلحظة.</div>
+          </div>
+        )}
+
+        {!loading && data && (
+          <>
+            <div className="trk-card trk-hero">
+              <div className="trk-hero-top">
+                <div>
+                  <div className="trk-kicker">كود الشحنة</div>
+                  <div className="trk-code" dir="ltr">{data.code}</div>
+                </div>
+                <span className={`trk-pill tone-${data.status_tone || 'blue'}`}>{data.status_label}</span>
+              </div>
+
+              {data.description && <div className="trk-desc">{data.description}</div>}
+
+              <div className="trk-chips">
+                {data.pieces != null && <span className="trk-chip">📦 {data.pieces} قطعة</span>}
+                {data.weight_kg != null && <span className="trk-chip">⚖️ {data.weight_kg} كلغ</span>}
+                {data.departure_date && (
+                  <span className="trk-chip">🛫 موعد الرحلة: {fmtDateOnly(data.departure_date)}</span>
+                )}
+                {data.expected_arrival && (
+                  <span className="trk-chip">📅 الوصول المتوقع: {fmtDateOnly(data.expected_arrival)}</span>
+                )}
+              </div>
+
+              <div className="trk-progress">
+                <div className="trk-progress-bar"><span style={{ width: pct + '%' }} /></div>
+                <div className="trk-progress-text">{doneCount} من {totalCount} مراحل مكتملة</div>
+              </div>
+            </div>
+
+            <div className="trk-card">
+              <h3 className="trk-card-title">📋 مراحل الشحن</h3>
+              <ol className="trk-steps">
+                {data.stages.map((st) => (
+                  <li key={st.stage} className={`trk-step ${st.state}`}>
+                    <div className="trk-step-mark">
+                      <span className="trk-step-icon">{STAGE_ICONS[st.stage] || '•'}</span>
+                    </div>
+                    <div className="trk-step-body">
+                      <div className="trk-step-head">
+                        <span className="trk-step-label">{st.label}</span>
+                        {st.state === 'done' && <span className="trk-badge ok">✓ مكتملة</span>}
+                        {st.state === 'current' && <span className="trk-badge now">المرحلة الحالية</span>}
+                        {st.state === 'upcoming' && (
+                          <span className="trk-badge wait">{data.delivered ? 'لم تُسجَّل' : 'قادمة'}</span>
+                        )}
+                      </div>
+                      {st.done_at && <div className="trk-step-date">{fmtDateTime(st.done_at)}</div>}
+                      {st.photo && (
+                        <a href={imgSrc(st.photo)} target="_blank" rel="noreferrer" className="trk-photo-link">
+                          <img src={imgSrc(st.photo)} alt={st.label} className="trk-photo" loading="lazy" />
+                        </a>
                       )}
-                      {done && st.done_at && <div className="when">{fmtTime(st.done_at)}</div>}
-                      {done && st.photo && <img src={imgSrc(st.photo)} alt={st.label} style={{ maxWidth: '100%', borderRadius: 8, marginTop: 6, display: 'block' }} />}
                     </div>
                   </li>
-                )
-              })}
-            </ul>
-          </Card>
+                ))}
+              </ol>
+            </div>
+
+            <div className="trk-card">
+              <div className="trk-flags">
+                <div className={`trk-flag ${data.arrived_algeria ? 'ok' : ''}`}>
+                  <span className="trk-flag-ico">{data.arrived_algeria ? '✅' : '⏳'}</span>
+                  <div>
+                    <div className="trk-flag-title">الوصول إلى مكتب الجزائر</div>
+                    <div className="trk-flag-sub">{data.arrived_algeria ? 'وصلت الشحنة إلى مكتب الجزائر' : 'لم تصل بعد'}</div>
+                  </div>
+                </div>
+                <div className={`trk-flag ${data.delivered ? 'ok' : ''}`}>
+                  <span className="trk-flag-ico">{data.delivered ? '🎉' : '⏳'}</span>
+                  <div>
+                    <div className="trk-flag-title">التسليم للزبون</div>
+                    <div className="trk-flag-sub">{data.delivered ? 'تم تسليم الشحنة بنجاح' : 'لم يتم التسليم بعد'}</div>
+                  </div>
+                </div>
+              </div>
+              {data.last_update_at && (
+                <div className="trk-updated">آخر تحديث: {fmtDateTime(data.last_update_at)}</div>
+              )}
+            </div>
+          </>
         )}
+
+        <footer className="trk-foot">
+          ChinaDz — منصة شحن السلع من الصين إلى الجزائر
+          <div className="trk-foot-sub">للاستفسار تواصل مع المكتب الذي تعاملت معه</div>
+        </footer>
       </div>
     </div>
   )

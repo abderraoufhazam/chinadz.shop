@@ -34,6 +34,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to={homeOf(user)} replace /> : <Login />} />
+      <Route path="/track" element={<Track />} />
       <Route path="/track/:code" element={<Track />} />
       <Route element={<Layout />}>
         <Route path="/china" element={<ChinaGate />} />
