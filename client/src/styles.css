@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --bg: #f4f7fb;
   --surface: #ffffff;
   --surface-2: #f8fafc;
@@ -416,7 +416,9 @@ tr:last-child td { border-bottom: none; }
 @media print {
   /* ===== طباعة الفاتورة: ورقة A4 عمودية واحدة، الفاتورة في الربع العلوي الأيمن ===== */
   @page { size: A4 portrait; margin: 0; }
-  html, body {
+  /* قواعد عزل الفاتورة تُطبَّق فقط عند فتح فاتورة (Invoice يضيف class على body)؛
+     الطباعة من الصفحات الأخرى تبقى طبيعية بدل ورقة فارغة */
+  body.invoice-print-active {
     margin: 0 !important; padding: 0 !important;
     width: 210mm; height: 297mm;
     background: #fff !important;
@@ -424,7 +426,7 @@ tr:last-child td { border-bottom: none; }
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   /* أخفِ التطبيق بالكامل (لا يبقى في التخطيط) — تبقى بوابة الفاتورة فقط */
-  body > *:not(.invoice-print-portal) { display: none !important; }
+  body.invoice-print-active > *:not(.invoice-print-portal) { display: none !important; }
   .invoice-print-portal { display: block !important; }
   .invoice-print-portal .overlay {
     position: static !important; inset: auto !important; display: block !important;

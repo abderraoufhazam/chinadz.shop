@@ -1,9 +1,15 @@
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '../AuthContext'
 import { Modal, fmt, fmtDate, imgSrc } from './ui'
 
 export default function Invoice({ shipment, type, allocation, onClose }) {
   const { user } = useAuth()
+  // تمييز جسم الصفحة أثناء فتح الفاتورة: قواعد الطباعة العازلة تُطبَّق فقط عند وجود فاتورة
+  useEffect(() => {
+    document.body.classList.add('invoice-print-active')
+    return () => document.body.classList.remove('invoice-print-active')
+  }, [])
   const office = user?.office || {}
   const isClient = type === 'client'
   const a = allocation || null

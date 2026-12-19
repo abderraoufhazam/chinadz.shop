@@ -67,18 +67,30 @@ export default function Settings({ onClose }) {
   const downloadSummary = async () => {
     setErr(''); setOk('')
     try {
-      const [ships, clients, travelers, dz] = await Promise.all([
-        api.get('/shipments'), api.get('/directory/clients'), api.get('/directory/travelers'), api.get('/directory/algeria-office')
+      // جلب كل الصفحات (حد الصفحة 100) بدل أول 50 سجلًا فقط — يمنع ملخصًا ناقصًا بصمت
+      const fetchAll = async (url, key) => {
+        const all = []
+        for (let page = 1; page <= 200; page++) {
+          const r = await api.get(url, { params: { limit: 100, page } })
+          const rows = r.data?.[key] || []
+          all.push(...rows)
+          const pages = Number(r.data?.pages) || 1
+          if (page >= pages || rows.length === 0) break
+        }
+        return all
+      }
+      const [shipments, clients, travelers, dz] = await Promise.all([
+        fetchAll('/shipments', 'shipments'), fetchAll('/directory/clients', 'clients'), fetchAll('/directory/travelers', 'travelers'), api.get('/directory/algeria-office')
       ])
       const html = buildSummaryHtml({
         officeName: user?.office?.name || 'ChinaDz',
-        shipments: ships.data.shipments || [],
-        clients: clients.data.clients || [],
-        travelers: travelers.data.travelers || [],
+        shipments,
+        clients,
+        travelers,
         algeriaOffices: dz.data.offices || []
       })
       downloadFile(`ملخص-${new Date().toISOString().slice(0, 10)}.html`, html, 'text/html;charset=utf-8')
-      setOk('تم تنزيل الملخص ✓')
+      setOk(`تم تنزيل الملخص ✓ (${shipments.length} شحنة، ${clients.length} زبون، ${travelers.length} مسافر)`)
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ في تنزيل الملخص') }
   }
 

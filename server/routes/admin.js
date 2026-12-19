@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { db, audit } from '../db.js'
+import { db, audit, withTx } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { makeSerialCode } from '../util.js'
 import { ROOT_DOMAIN, RESERVED_SUBDOMAINS, normalizeSubdomainInput, slugProblem, suggestSubdomain, probeSubdomain } from '../office-host.js'
@@ -37,23 +37,32 @@ router.post('/offices/:id/generate-code', async (req, res) => {
 router.post('/offices/:id/reject', async (req, res) => {
   const o = await db.prepare('SELECT * FROM offices WHERE id=?').get(req.params.id)
   if (!o) return res.status(404).json({ error: 'المكتب غير موجود' })
-  await db.prepare("UPDATE offices SET status='rejected' WHERE id=?").run(o.id)
+  // الرفض يُبطل: كود التفعيل، وجلسات كل مستخدمي المكتب (بما فيهم فرع الجزائر)
+  await withTx(async (tx) => {
+    await tx.q("UPDATE offices SET status='rejected', subscription_code=NULL WHERE id=?", [o.id])
+    await tx.q('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE office_id=?', [o.id])
+  })
   await audit(req.user, 'office.reject', 'office', o.id)
   res.json({ office: await db.prepare('SELECT * FROM offices WHERE id=?').get(o.id) })
 })
 
 router.get('/algeria-offices', async (req, res) => {
-  const rows = await db.prepare(`SELECT u.*, o.name AS office_name FROM users u JOIN offices o ON o.id = u.office_id WHERE u.branch='algeria' AND u.status='pending' ORDER BY u.created_at DESC`).all()
+  // أعمدة آمنة فقط — لا تُعاد password_hash أو token_version للإدارة
+  const rows = await db.prepare(`SELECT u.id, u.name, u.username, u.phone, u.office_id, u.branch, u.status, u.created_at, o.name AS office_name FROM users u JOIN offices o ON o.id = u.office_id WHERE u.branch='algeria' AND u.status='pending' ORDER BY u.created_at DESC`).all()
   res.json({ offices: rows })
 })
 
 router.post('/algeria-offices/:id/approve', async (req, res) => {
-  await db.prepare("UPDATE users SET status='active' WHERE id=? AND branch='algeria'").run(req.params.id)
+  const r = await db.prepare("UPDATE users SET status='active' WHERE id=? AND branch='algeria' AND status='pending'").run(req.params.id)
+  if (!r.changes) return res.status(404).json({ error: 'الطلب غير موجود' })
+  await audit(req.user, 'algeria_office.approve', 'user', req.params.id)
   res.json({ ok: true })
 })
 
 router.post('/algeria-offices/:id/reject', async (req, res) => {
-  await db.prepare("UPDATE users SET status='rejected' WHERE id=? AND branch='algeria'").run(req.params.id)
+  const r = await db.prepare("UPDATE users SET status='rejected' WHERE id=? AND branch='algeria' AND status='pending'").run(req.params.id)
+  if (!r.changes) return res.status(404).json({ error: 'الطلب غير موجود' })
+  await audit(req.user, 'algeria_office.reject', 'user', req.params.id)
   res.json({ ok: true })
 })
 

@@ -5,8 +5,12 @@ const pool = new pg.Pool({
   ssl: { rejectUnauthorized: false },
   max: 1,
   idleTimeoutMillis: 20000,
-  connectionTimeoutMillis: 10000
+  connectionTimeoutMillis: 10000,
+  statement_timeout: 30000,
+  query_timeout: 35000
 })
+// أخطاء الاتصالات الخاملة في pool لا يجب أن تُسقط العملية (خاصة في التشغيل الطويل محليًا)
+pool.on('error', (err) => { console.error('[pg pool]', err?.code || err?.message || 'error') })
 
 // تحويل ? إلى $1,$2,... و datetime('now') إلى now()
 function pgSql(sql) {

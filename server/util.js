@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
+import { validateImage } from './image-util.js'
 
 export const uid = () => crypto.randomUUID()
 
@@ -95,29 +96,30 @@ export const PART_ROLES = {
 
 // تخزين الصور: الافتراضي دلو عام (photos) يرجع رابطًا عامًا؛
 // مع { private: true } يرفع لدلو خاص (private) ويرجع المفتاح فقط
+// الأمان: نقبل فقط صورًا صالحة (PNG/JPG/WebP/GIF ببصمة ملف) كـ data URL؛
+// ولا نقبل روابط خارجية (http) ولا صيغًا أخرى — منع صور التتبع/التصيّد وملفات غير صور.
 export async function saveImage(dataUrl, opts = {}) {
   if (!dataUrl || typeof dataUrl !== 'string') return null
-  if (dataUrl.startsWith('http')) return dataUrl
-  const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp|gif));base64,(.+)$/)
-  if (!m) return dataUrl
-  const buf = Buffer.from(m[3], 'base64')
-  if (buf.length > 8 * 1024 * 1024) throw new Error('حجم الصورة كبير جدًا (الحد 8 ميغا)')
+  const chk = validateImage(dataUrl, 8 * 1024 * 1024, 'الصورة')
+  if (!chk.ok) return null
+  const { buffer: buf, mime } = chk
   const supabaseUrl = process.env.SUPABASE_URL
   const serviceKey = process.env.SUPABASE_SERVICE_KEY
   const isPrivate = !!opts.private
   const bucket = isPrivate ? 'private' : 'photos'
   if (supabaseUrl && serviceKey) {
-    const ext = m[2] === 'jpeg' ? 'jpg' : m[2]
+    const ext = mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1]
     const prefix = opts.prefix ? String(opts.prefix).replace(/^\/+|\/+$/g, '') + '/' : ''
     const name = `${prefix}${crypto.randomUUID()}.${ext}`
     try {
       const r = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${name}`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${serviceKey}`, 'Content-Type': m[1] },
+        headers: { Authorization: `Bearer ${serviceKey}`, 'Content-Type': mime },
         body: buf
       })
       if (r.ok) return isPrivate ? name : `${supabaseUrl}/storage/v1/object/public/photos/${name}`
-    } catch {}
+      return null
+    } catch { return null }
   }
   return dataUrl
 }
@@ -138,3 +140,20 @@ export async function deletePrivateObject(key) {
 }
 
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
+
+// ترقيم آمن: أعداد صحيحة، ضمن حدود معقولة (يمنع offset=Infinity/كسور تُسبب أخطاء PostgreSQL)
+export function paging(req, def = 50, max = 100) {
+  let l = Math.floor(Number(req.query.limit))
+  if (!Number.isFinite(l) || l < 1) l = def
+  l = Math.min(l, max)
+  let p = Math.floor(Number(req.query.page))
+  if (!Number.isFinite(p) || p < 1) p = 1
+  p = Math.min(p, 1000000)
+  return { limit: l, page: p, offset: (p - 1) * l }
+}
+
+// تحقق من معامل تاريخ (ISO/صيغة يفهمها PostgreSQL) — يمنع أخطاء 500 من تواريخ غير صالحة
+export function isValidDateParam(v) {
+  if (v === undefined || v === null || v === '') return true
+  return Number.isFinite(Date.parse(String(v)))
+}

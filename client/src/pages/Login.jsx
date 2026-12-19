@@ -65,6 +65,8 @@ export default function Login() {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
+  const [adminMode, setAdminMode] = useState(false)
+  const [adminSecret, setAdminSecret] = useState('')
   const [totpCode, setTotpCode] = useState('')
   const [trackCode, setTrackCode] = useState('')
   const [googleReg, setGoogleReg] = useState('')
@@ -86,8 +88,8 @@ export default function Login() {
   const nav = useNavigate()
 
   const homeOf = (u) => u.role === 'admin' ? '/admin' : u.role === 'traveler' ? '/traveler' : (u.branch === 'algeria' ? '/algeria' : '/china')
-  // يظهر الدخول للوحة التحكم فقط عند كتابة رمز الإدارة بالضبط (Mepirf123.)
-  const showAdminCode = view === 'login' && identifier.trim() === 'Mepirf123.'
+  // دخول الإدارة: نموذج مستقل (رمز الإدارة + TOTP) — لا توجد أي قيمة سرية في كود الواجهة
+  const showAdminCode = view === 'login' && adminMode
   const pickType = (t) => { setAccType(t); setRegStep(1); setErr(''); setOk('') }
   const gotoLogin = () => { setView('login'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
   const gotoRegister = () => { setView('register'); setRegStep(1); setAccType('traveler'); setGoogleReg(''); setGoogleEmail(''); setErr(''); setOk('') }
@@ -104,20 +106,33 @@ export default function Login() {
     r.readAsDataURL(f)
   }
 
-  // التقاط عودة Google للتسجيل
+  // التقاط عودة Google للتسجيل وأخطاء OAuth
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    const gerr = params.get('google_err')
+    if (gerr) {
+      const msgs = {
+        unverified: 'بريد Google غير موثّق — استخدم بريدًا موثّقًا أو سجّل بكلمة سر',
+        password: 'هذا الحساب مسجّل بكلمة سر — استخدم الدخول بالبريد/الهاتف وكلمة السر',
+        admin: 'دخول الإدارة متاح من نموذج «دخول الإدارة» فقط',
+        blocked: 'تعذّر الدخول بهذا الحساب — راجع الإدارة'
+      }
+      setErr(msgs[gerr] || 'تعذّر الدخول عبر Google — حاول مجددًا')
+      window.history.replaceState({}, '', window.location.pathname)
+    }
     const reg = params.get('google_reg')
     if (reg) {
       const claims = decodeJwt(reg)
       window.history.replaceState({}, '', window.location.pathname)
-      if (claims) {
+      if (claims && typeof claims.email === 'string' && claims.email) {
         setView('register')
         setAccType(claims.type === 'office' ? 'office' : 'traveler')
         setGoogleReg(reg)
-        setGoogleEmail(claims.email || '')
-        setName((n) => n || claims.name || '')
+        setGoogleEmail(claims.email)
+        setName((n) => n || (typeof claims.name === 'string' ? claims.name : ''))
         setRegStep(2)
+      } else {
+        setErr('رابط تسجيل Google غير صالح — أعد المحاولة')
       }
     }
   }, [])
@@ -125,7 +140,10 @@ export default function Login() {
   const submitLogin = async (e) => {
     e.preventDefault(); setErr(''); setOk(''); setBusy(true)
     try {
-      const res = await login(identifier, password, totpCode)
+      if (adminMode && !String(adminSecret).trim()) { setErr('أدخل رمز الإدارة'); return }
+      const res = adminMode
+        ? await login(String(adminSecret).trim(), '', totpCode)
+        : await login(identifier, password, totpCode)
       if (res.needs_activation) { setPendingUser(res.user); setCode(['', '', '']); setStep('activate') }
       else nav(homeOf(res.user))
     } catch (e2) { setErr(e2.response?.data?.error || 'حدث خطأ') } finally { setBusy(false) }
@@ -198,9 +216,14 @@ export default function Login() {
           <ErrorBox>{err}</ErrorBox>
           <form onSubmit={submitLogin}>
             {showAdminCode ? (
-              <Field label="رمز الدخول للإدارة">
-                <input className="input" dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus />
-              </Field>
+              <>
+                <Field label="رمز الإدارة">
+                  <input className="input" dir="ltr" type="password" autoComplete="current-password" value={adminSecret} onChange={(e) => setAdminSecret(e.target.value)} required autoFocus />
+                </Field>
+                <Field label="رمز التحقق (6 أرقام) — TOTP">
+                  <input className="input" dir="ltr" inputMode="numeric" maxLength={6} placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ letterSpacing: 4, textAlign: 'center' }} required />
+                </Field>
+              </>
             ) : (
               <>
                 <Field label="البريد الإلكتروني أو رقم الهاتف">
@@ -214,38 +237,44 @@ export default function Login() {
                 </Field>
               </>
             )}
-            {showAdminCode && (
-              <Field label="رمز التحقق (6 أرقام)">
-                <input className="input" dir="ltr" inputMode="numeric" maxLength={6} placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ letterSpacing: 4, textAlign: 'center' }} />
-              </Field>
-            )}
             <button className="btn primary" style={{ width: '100%' }} disabled={busy}>{btnLabel}</button>
           </form>
 
-          <div className="divider"><span>أو</span></div>
-          <a href="/api/auth/google" className="btn google-btn">
-            <span className="g-logo">G</span>
-            المتابعة عبر Google
-          </a>
+          {showAdminCode ? (
+            <button type="button" className="btn outline" style={{ width: '100%', marginTop: '0.7rem' }} onClick={() => { setAdminMode(false); setTotpCode(''); setAdminSecret(''); setErr('') }}>رجوع لدخول المستخدمين</button>
+          ) : (
+            <>
+              <div className="divider"><span>أو</span></div>
+              <a href="/api/auth/google" className="btn google-btn">
+                <span className="g-logo">G</span>
+                المتابعة عبر Google
+              </a>
 
-          <div className="divider"><span>أو</span></div>
-          <p className="small muted center" style={{ marginBottom: '0.5rem' }}>ليس لديك حساب بعد؟</p>
-          <button className="btn outline" style={{ width: '100%' }} onClick={gotoRegister}>تسجيل جديد</button>
+              <div className="divider"><span>أو</span></div>
+              <p className="small muted center" style={{ marginBottom: '0.5rem' }}>ليس لديك حساب بعد؟</p>
+              <button className="btn outline" style={{ width: '100%' }} onClick={gotoRegister}>تسجيل جديد</button>
 
-          <div className="divider"><span>أو</span></div>
-          <div className="track-box">
-            <div className="track-title">📦 تتبع شحنتك</div>
-            <p className="small muted" style={{ margin: '0 0 0.6rem', textAlign: 'center' }}>أدخل كود السلعة لمعرفة مكانها الآن</p>
-            <form onSubmit={track} className="flex" style={{ gap: 8 }}>
-              <input className="input" dir="ltr" placeholder="CD-XXXXXXXX" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} required />
-              <button type="submit" className="btn primary" style={{ flex: 'none' }}>تتبع</button>
-            </form>
-          </div>
+              <div className="divider"><span>أو</span></div>
+              <div className="track-box">
+                <div className="track-title">📦 تتبع شحنتك</div>
+                <p className="small muted" style={{ margin: '0 0 0.6rem', textAlign: 'center' }}>أدخل كود السلعة لمعرفة مكانها الآن</p>
+                <form onSubmit={track} className="flex" style={{ gap: 8 }}>
+                  <input className="input" dir="ltr" placeholder="CD-XXXXXXXX" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} required />
+                  <button type="submit" className="btn primary" style={{ flex: 'none' }}>تتبع</button>
+                </form>
+              </div>
+            </>
+          )}
 
           <div className="small muted center" style={{ marginTop: '1.1rem', lineHeight: 1.9 }}>
             📞 <b dir="ltr">0779204589</b> &nbsp;•&nbsp; ✉️ <b dir="ltr">mepirf@gmail.com</b><br />
             لأي استفسار أو مساعدة أو طلب تفعيل جديد
           </div>
+          {!adminMode && (
+            <div className="center" style={{ marginTop: '0.7rem' }}>
+              <button type="button" className="btn ghost sm" onClick={() => { setAdminMode(true); setErr(''); setOk(''); setAdminSecret(''); setTotpCode('') }}>دخول الإدارة</button>
+            </div>
+          )}
         </div>
       </div>
     )

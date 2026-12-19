@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { db, audit, withTx } from '../db.js'
 import { requireAuth } from '../auth.js'
 import { requireActiveSubscription } from '../subscription.js'
-import { makeCode, round2, saveImage, uid, simpleStatusLabel, STAGE_ORDER, STAGE_LABELS, deletePrivateObject } from '../util.js'
+import { makeCode, round2, saveImage, uid, simpleStatusLabel, STAGE_ORDER, STAGE_LABELS, deletePrivateObject, paging as pageParams, isValidDateParam } from '../util.js'
 
 const router = Router()
 router.use(requireAuth, requireActiveSubscription)
@@ -120,18 +120,23 @@ function buildShipment(user, s, stages, allocations) {
       paid_client: !!s.paid_client
     }
   }
+  // حقول المسافر على مستوى الشحنة خاصة بصاحب التعيين المباشر فقط؛
+  // من يصل عبر حصة (allocations) يرى بيانات حصته هو فقط (منع تسريب PII/أجرة مسافر آخر)
+  const mine = s.traveler_user_id === user.id
   return {
     ...base,
     allocations,
-    traveler_code: s.traveler_code,
-    traveler_name: s.traveler_name,
-    traveler_mode: s.traveler_mode,
-    traveler_rate: s.traveler_rate,
-    traveler_total: s.traveler_total,
-    traveler_departure_date: s.traveler_departure_date,
-    traveler_phone_china: s.traveler_phone_china,
-    traveler_phone_algeria: s.traveler_phone_algeria,
-    paid_traveler: !!s.paid_traveler
+    ...(mine ? {
+      traveler_code: s.traveler_code,
+      traveler_name: s.traveler_name,
+      traveler_mode: s.traveler_mode,
+      traveler_rate: s.traveler_rate,
+      traveler_total: s.traveler_total,
+      traveler_departure_date: s.traveler_departure_date,
+      traveler_phone_china: s.traveler_phone_china,
+      traveler_phone_algeria: s.traveler_phone_algeria,
+      paid_traveler: !!s.paid_traveler
+    } : { paid_traveler: false })
   }
 }
 
@@ -189,6 +194,9 @@ const getOfficeShipment = async (req, res) => {
   return s
 }
 
+// خطأ عمل معروف (409/400) يُرمى داخل المعاملة ثم يُحوَّل لاستجابة JSON واضحة
+const businessError = (status, message) => Object.assign(new Error(message), { httpStatus: status, publicMessage: message })
+
 // ===== أدوات البحث والفرز والترقيم =====
 const SORTS = {
   newest: 's.created_at DESC, s.id DESC',
@@ -210,43 +218,46 @@ function searchClauses(req) {
     for (let i = 0; i < cols.length; i++) params.push(like)
   }
   if (req.query.client_id) { clauses.push('s.client_id = ?'); params.push(req.query.client_id) }
-  if (req.query.traveler_id) { clauses.push('s.traveler_id = ?'); params.push(req.query.traveler_id) }
+  // ملاحظة: لا يوجد عمود shipments.traveler_id؛ الفلترة عبر traveler_user_id (أو حصص) تدعم ?traveler_user_id=
+  if (req.query.traveler_user_id) { clauses.push('(s.traveler_user_id = ? OR EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id = s.id AND a.traveler_user_id = ?))'); params.push(req.query.traveler_user_id, req.query.traveler_user_id) }
   if (req.query.date_from) { clauses.push('s.created_at >= ?'); params.push(req.query.date_from) }
   if (req.query.date_to) { clauses.push('s.created_at <= ?'); params.push(req.query.date_to) }
   if (req.query.paid_client !== undefined) { clauses.push('s.paid_client = ?'); params.push(req.query.paid_client === '1' ? 1 : 0) }
   return { sql: clauses.length ? ' AND ' + clauses.join(' AND ') : '', params }
 }
 
-function paging(req) {
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
-  const page = Math.max(Number(req.query.page) || 1, 1)
-  return { limit, page, offset: (page - 1) * limit }
-}
-const sortSql = (req) => SORTS[req.query.sort] || SORTS.newest
+const sortSql = (req) => (Object.prototype.hasOwnProperty.call(SORTS, String(req.query.sort || '')) ? SORTS[req.query.sort] : SORTS.newest)
 
 router.get('/', async (req, res) => {
-  const { limit, page, offset } = paging(req)
+  if (!isValidDateParam(req.query.date_from) || !isValidDateParam(req.query.date_to)) {
+    return res.status(400).json({ error: 'صيغة التاريخ غير صحيحة' })
+  }
+  const { limit, page, offset } = pageParams(req)
   const sc = searchClauses(req)
   const orderBy = sortSql(req)
 
   if (req.user.role === 'traveler') {
-    const where = `(s.traveler_user_id = ? OR EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id = s.id AND a.traveler_user_id = ?))${sc.sql}`
-    const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.id, req.user.id, ...sc.params)).c
-    const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.id, req.user.id, ...sc.params, limit, offset)
+    const statusClause = req.query.status ? ' AND s.status = ?' : ''
+    const statusParams = req.query.status ? [String(req.query.status)] : []
+    const where = `(s.traveler_user_id = ? OR EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id = s.id AND a.traveler_user_id = ?))${sc.sql}${statusClause}`
+    const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.id, req.user.id, ...sc.params, ...statusParams)).c
+    const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.id, req.user.id, ...sc.params, ...statusParams, limit, offset)
     return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
   }
 
   if (isOffice(req.user)) {
     if (req.user.branch === 'algeria') {
+      const statusClauseA = req.query.status ? ' AND s.status = ?' : ''
+      const statusParamsA = req.query.status ? [String(req.query.status)] : []
       const where = `(s.algeria_office_user_id = ?
         OR EXISTS (SELECT 1 FROM allocations a WHERE a.shipment_id = s.id AND a.algeria_office_user_id = ?)
-        OR (s.algeria_office_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM allocations a2 WHERE a2.shipment_id = s.id AND a2.algeria_office_user_id IS NOT NULL)))${sc.sql}`
-      const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE s.office_id=? AND ${where}`).get(req.user.office_id, req.user.id, req.user.id, ...sc.params)).c
-      const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE s.office_id=? AND ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, req.user.id, req.user.id, ...sc.params, limit, offset)
+        OR (s.algeria_office_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM allocations a2 WHERE a2.shipment_id = s.id AND a2.algeria_office_user_id IS NOT NULL)))${sc.sql}${statusClauseA}`
+      const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE s.office_id=? AND ${where}`).get(req.user.office_id, req.user.id, req.user.id, ...sc.params, ...statusParamsA)).c
+      const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE s.office_id=? AND ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, req.user.id, req.user.id, ...sc.params, ...statusParamsA, limit, offset)
       return res.json({ shipments: await shipmentsWithData(req.user, rows), total, page, limit, pages: Math.ceil(total / limit) })
     }
     const statusClause = req.query.status ? ' AND s.status = ?' : ''
-    const statusParams = req.query.status ? [req.query.status] : []
+    const statusParams = req.query.status ? [String(req.query.status)] : []
     const where = `s.office_id = ?${sc.sql}${statusClause}`
     const total = (await db.prepare(`SELECT COUNT(*)::int c FROM shipments s WHERE ${where}`).get(req.user.office_id, ...sc.params, ...statusParams)).c
     const rows = await db.prepare(`SELECT s.* FROM shipments s WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).all(req.user.office_id, ...sc.params, ...statusParams, limit, offset)
@@ -270,21 +281,30 @@ router.post('/', async (req, res) => {
   let client_name = b.client_name || null
   let client_phone = b.client_phone || null
   let client_code = null
+  let client_id = null
   if (b.client_code) {
     const c = await db.prepare('SELECT * FROM clients WHERE office_id=? AND code=?').get(req.user.office_id, String(b.client_code).toUpperCase())
     if (!c) return res.status(400).json({ error: 'كود الزبون غير موجود' })
     client_code = c.code
+    client_id = c.id
     client_name = c.name
     client_phone = c.phone
   }
   if (!b.description && !client_name) return res.status(400).json({ error: 'أدخل اسم السلعة أو كود الزبون' })
-  const pieces = b.pieces ? Number(b.pieces) : null
-  const weight_per_piece = b.weight_per_piece ? Number(b.weight_per_piece) : null
-  let weight_kg = b.weight_kg ? Number(b.weight_kg) : null
+  // تحقق رقمي: منع السالب/غير المحدود/الكسور في القطع (تُسبب أخطاء أو إجماليات سالبة)
+  const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v))
+  const pieces = optNum(b.pieces)
+  const weight_per_piece = optNum(b.weight_per_piece)
+  let weight_kg = optNum(b.weight_kg)
+  const client_rate = optNum(b.client_rate) ?? 0
+  const original_rate = optNum(b.original_rate)
+  if (pieces !== null && (!Number.isInteger(pieces) || pieces < 0 || pieces > 2147483647)) return res.status(400).json({ error: 'عدد القطع يجب أن يكون عددًا صحيحًا غير سالب' })
+  if (weight_per_piece !== null && (!Number.isFinite(weight_per_piece) || weight_per_piece < 0)) return res.status(400).json({ error: 'وزن القطعة غير صحيح' })
+  if (weight_kg !== null && (!Number.isFinite(weight_kg) || weight_kg < 0)) return res.status(400).json({ error: 'الوزن غير صحيح' })
+  if (!Number.isFinite(client_rate) || client_rate < 0) return res.status(400).json({ error: 'سعر الزبون غير صحيح' })
+  if (original_rate !== null && (!Number.isFinite(original_rate) || original_rate < 0)) return res.status(400).json({ error: 'السعر الأصلي غير صحيح' })
   if (!weight_kg && pieces && weight_per_piece) weight_kg = round2(pieces * weight_per_piece)
   const client_mode = b.client_mode === 'per_piece' ? 'per_piece' : 'per_kg'
-  const client_rate = Number(b.client_rate) || 0
-  const original_rate = b.original_rate ? Number(b.original_rate) : null
   let client_total = 0
   if (client_mode === 'per_kg' && weight_kg) client_total = weight_kg * client_rate
   else if (client_mode === 'per_piece' && pieces) client_total = pieces * client_rate
@@ -298,7 +318,7 @@ router.post('/', async (req, res) => {
     `INSERT INTO shipments (id, code, office_id, client_id, client_code, client_name, client_phone, description, city_china, city_algeria, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece, client_total, extra_fees, client_total_final, photos, expected_arrival, created_by, warehouse_in_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())`
   ).run(
-    id, code, req.user.office_id, null, client_code, client_name, client_phone, b.description || null,
+    id, code, req.user.office_id, client_id, client_code, client_name, client_phone, b.description || null,
     b.city_china || null, b.city_algeria || null, client_mode, client_rate, original_rate, weight_kg, pieces, weight_per_piece,
     round2(client_total), JSON.stringify(extra_fees), final, JSON.stringify(photos), b.expected_arrival || null, req.user.id
   )
@@ -312,17 +332,22 @@ router.put('/:id', async (req, res) => {
   const s = await getOfficeShipment(req, res)
   if (!s) return
   const b = req.body
+  const optNum = (v) => (v === undefined || v === null || v === '' ? null : Number(v))
   const client_mode = b.client_mode || s.client_mode
-  const client_rate = b.client_rate !== undefined ? Number(b.client_rate) : s.client_rate
-  const weight_kg = b.weight_kg !== undefined ? (b.weight_kg ? Number(b.weight_kg) : null) : s.weight_kg
-  const pieces = b.pieces !== undefined ? (b.pieces ? Number(b.pieces) : null) : s.pieces
+  const client_rate = b.client_rate !== undefined ? (optNum(b.client_rate) ?? 0) : s.client_rate
+  const weight_kg = b.weight_kg !== undefined ? optNum(b.weight_kg) : s.weight_kg
+  const pieces = b.pieces !== undefined ? optNum(b.pieces) : s.pieces
+  const original_rate = b.original_rate !== undefined ? optNum(b.original_rate) : s.original_rate
+  if (pieces !== null && (!Number.isInteger(pieces) || pieces < 0 || pieces > 2147483647)) return res.status(400).json({ error: 'عدد القطع يجب أن يكون عددًا صحيحًا غير سالب' })
+  if (weight_kg !== null && (!Number.isFinite(weight_kg) || weight_kg < 0)) return res.status(400).json({ error: 'الوزن غير صحيح' })
+  if (!Number.isFinite(client_rate) || client_rate < 0) return res.status(400).json({ error: 'سعر الزبون غير صحيح' })
+  if (original_rate !== null && (!Number.isFinite(original_rate) || original_rate < 0)) return res.status(400).json({ error: 'السعر الأصلي غير صحيح' })
   let client_total = 0
   if (client_mode === 'per_kg' && weight_kg) client_total = weight_kg * client_rate
   else if (client_mode === 'per_piece' && pieces) client_total = pieces * client_rate
   const extra_fees = Array.isArray(b.extra_fees) ? b.extra_fees : JSON.parse(s.extra_fees || '[]')
   const fees = extra_fees.reduce((sum, f) => sum + (Number(f.amount) || 0), 0)
   const final = round2(client_total + fees)
-  const original_rate = b.original_rate !== undefined ? (b.original_rate ? Number(b.original_rate) : null) : s.original_rate
   await db.prepare(
     `UPDATE shipments SET client_name=?, client_phone=?, description=?, city_china=?, city_algeria=?, client_mode=?, client_rate=?, original_rate=?, weight_kg=?, pieces=?, client_total=?, extra_fees=?, client_total_final=?, expected_arrival=?, updated_at=now() WHERE id=?`
   ).run(
@@ -340,14 +365,16 @@ router.post('/claim', async (req, res) => {
   if (!code) return res.status(400).json({ error: 'أدخل الكود' })
   if (code.startsWith('TR-')) {
     const a = await db.prepare('SELECT * FROM allocations WHERE code=?').get(code)
-    if (!a) return res.status(404).json({ error: 'لا توجد حصة بهذا الكود' })
-    if (a.traveler_user_id && a.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الحصة مرتبطة بمسافر آخر' })
-    await db.prepare('UPDATE allocations SET traveler_user_id=?, updated_at=now() WHERE id=?').run(req.user.id, a.id)
-    await audit(req.user, 'allocation.claim', 'allocation', a.id)
-    return res.json({ ok: true, allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
+    if (a) {
+      if (a.traveler_user_id && a.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الحصة مرتبطة بمسافر آخر' })
+      await db.prepare('UPDATE allocations SET traveler_user_id=?, updated_at=now() WHERE id=?').run(req.user.id, a.id)
+      await audit(req.user, 'allocation.claim', 'allocation', a.id)
+      return res.json({ ok: true, allocation: await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id) })
+    }
+    // أكواد الحصص والشحنات تشترك في البادئة TR-؛ إن لم تكن حصة نكمل للبحث عن كود شحنة مسافر
   }
   const s = await db.prepare('SELECT * FROM shipments WHERE traveler_code=?').get(code)
-  if (!s) return res.status(404).json({ error: 'كود المسافر غير صحيح' })
+  if (!s) return res.status(404).json({ error: 'كود الحصة أو المسافر غير صحيح' })
   if (s.traveler_user_id && s.traveler_user_id !== req.user.id) return res.status(409).json({ error: 'هذه الشحنة مرتبطة بمسافر آخر' })
   await db.prepare('UPDATE shipments SET traveler_user_id=? WHERE id=?').run(req.user.id, s.id)
   await audit(req.user, 'shipment.claim', 'shipment', s.id)
@@ -369,6 +396,7 @@ router.post('/:id/deliver-goods', async (req, res) => {
   }
   const mode = traveler_mode === 'per_piece' ? 'per_piece' : 'per_kg'
   const rate = Number(traveler_rate) || 0
+  if (!Number.isFinite(rate) || rate < 0) return res.status(400).json({ error: 'أجرة المسافر غير صحيحة' })
   let total = 0
   if (mode === 'per_kg' && s.weight_kg) total = s.weight_kg * rate
   else if (mode === 'per_piece' && s.pieces) total = s.pieces * rate
@@ -388,15 +416,19 @@ router.post('/:id/handover', async (req, res) => {
   if (!b.traveler_name) return res.status(400).json({ error: 'أدخل اسم ولقب المسافر' })
   const mode = b.traveler_mode === 'per_piece' ? 'per_piece' : 'per_kg'
   const rate = Number(b.traveler_rate) || 0
+  if (!Number.isFinite(rate) || rate < 0) return res.status(400).json({ error: 'أجرة المسافر غير صحيحة' })
   let total = 0
   if (mode === 'per_kg' && s.weight_kg) total = s.weight_kg * rate
   else if (mode === 'per_piece' && s.pieces) total = s.pieces * rate
   let passportPhoto = null
-  if (b.traveler_passport_photo) { try { passportPhoto = await saveImage(b.traveler_passport_photo, { private: true }) } catch {} }
+  if (b.traveler_passport_photo) {
+    passportPhoto = await saveImage(b.traveler_passport_photo, { private: true })
+    if (!passportPhoto) return res.status(400).json({ error: 'صورة الجواز غير صالحة — استخدم صورة PNG/JPG/WebP/GIF' })
+  }
   const travelerCode = makeCode('TR')
   try {
     await db.prepare(
-      `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_departure_date=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, status='assigned', updated_at=now() WHERE id=?`
+      `UPDATE shipments SET traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_passport_photo=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, traveler_departure_date=?, traveler_mode=?, traveler_rate=?, traveler_total=?, traveler_code=?, traveler_user_id=NULL, status='assigned', updated_at=now() WHERE id=?`
     ).run(
       b.traveler_name, b.traveler_phone_china || null, b.traveler_phone_algeria || null, b.traveler_passport || null,
       passportPhoto, b.traveler_wilaya || null, b.traveler_commune || null, b.traveler_neighborhood || null,
@@ -453,7 +485,10 @@ router.post('/:id/stage', async (req, res) => {
   const done = status === 'done'
   const existing = await db.prepare('SELECT * FROM tracking_stages WHERE shipment_id=? AND stage=?').get(s.id, stage)
   let savedPhoto = null
-  if (photo) { try { savedPhoto = await saveImage(photo) } catch {} }
+  if (photo) {
+    savedPhoto = await saveImage(photo)
+    if (!savedPhoto) return res.status(400).json({ error: 'صورة المرحلة غير صالحة — استخدم صورة PNG/JPG/WebP/GIF' })
+  }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
   const finalDifficulty = stage === 'customs' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null
@@ -474,10 +509,20 @@ router.post('/:id/pay-traveler', async (req, res) => {
   const s = await getOfficeShipment(req, res)
   if (!s) return
   if (!s.traveler_total) return res.status(400).json({ error: 'لا توجد أجرة مسافر بعد' })
-  await db.prepare('UPDATE shipments SET paid_traveler=1 WHERE id=?').run(s.id)
-  await db.prepare(
-    `INSERT INTO payments (id, office_id, shipment_id, kind, direction, amount, party_name, recorded_by) VALUES (?,?,?,?,?,?,?,?)`
-  ).run(uid(), s.office_id, s.id, 'traveler_payout', 'out', s.traveler_total, s.traveler_name, req.user.id)
+  // ذرّي + idempotent: لا تُسجَّل دفعة أجرة إلا مرة واحدة لكل شحنة (يمنع تكرار الدفع بالنقر المزدوج/إعادة الطلب)
+  try {
+    await withTx(async (tx) => {
+      const upd = await tx.q('UPDATE shipments SET paid_traveler=1 WHERE id=? AND COALESCE(paid_traveler,0)=0', [s.id])
+      if (upd.rowCount !== 1) throw businessError(409, 'تم تسجيل دفع أجرة المسافر لهذه الشحنة مسبقًا')
+      await tx.q(
+        `INSERT INTO payments (id, office_id, shipment_id, kind, direction, amount, party_name, recorded_by) VALUES (?,?,?,?,?,?,?,?)`,
+        [uid(), s.office_id, s.id, 'traveler_payout', 'out', s.traveler_total, s.traveler_name, req.user.id]
+      )
+    })
+  } catch (e) {
+    if (e && e.httpStatus === 409) return res.status(409).json({ error: e.publicMessage })
+    throw e
+  }
   await audit(req.user, 'shipment.pay_traveler', 'shipment', s.id)
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
@@ -486,10 +531,20 @@ router.post('/:id/deliver', async (req, res) => {
   if (!isOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const s = await getOfficeShipment(req, res)
   if (!s) return
-  await db.prepare("UPDATE shipments SET status='delivered', paid_client=1, updated_at=now() WHERE id=?").run(s.id)
-  await db.prepare(
-    `INSERT INTO payments (id, office_id, shipment_id, kind, direction, amount, party_name, recorded_by) VALUES (?,?,?,?,?,?,?,?)`
-  ).run(uid(), s.office_id, s.id, 'client_payment', 'in', s.client_total_final, s.client_name, req.user.id)
+  // ذرّي + idempotent: تحديث الحالة وإنشاء دفعة الزبون في معاملة واحدة؛ إعادة الطلب لا تنشئ دفعة ثانية
+  try {
+    await withTx(async (tx) => {
+      const upd = await tx.q("UPDATE shipments SET status='delivered', paid_client=1, updated_at=now() WHERE id=? AND COALESCE(paid_client,0)=0 AND status<>'delivered'", [s.id])
+      if (upd.rowCount !== 1) throw businessError(409, 'تم تسجيل تسليم هذه الشحنة مسبقًا')
+      await tx.q(
+        `INSERT INTO payments (id, office_id, shipment_id, kind, direction, amount, party_name, recorded_by) VALUES (?,?,?,?,?,?,?,?)`,
+        [uid(), s.office_id, s.id, 'client_payment', 'in', s.client_total_final, s.client_name, req.user.id]
+      )
+    })
+  } catch (e) {
+    if (e && e.httpStatus === 409) return res.status(409).json({ error: e.publicMessage })
+    throw e
+  }
   await audit(req.user, 'shipment.deliver', 'shipment', s.id)
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)) })
 })
@@ -575,38 +630,48 @@ async function deriveShipmentStatus(shipmentId) {
 
 router.post('/:id/allocations', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
-  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
-  const t = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(req.body.traveler_id, req.user.office_id)
-  if (!t) return res.status(400).json({ error: 'اختر مسافرًا من القائمة' })
   const p = Number(req.body.pieces) || 0
-  if (p <= 0) return res.status(400).json({ error: 'أدخل عدد القطع' })
-  const total = Number(s.pieces) || 0
-  const remaining = total - (await allocatedPieces(s.id))
-  if (p > remaining) return res.status(400).json({ error: `المتبقي فقط ${remaining} قطعة` })
+  if (!Number.isInteger(p) || p <= 0) return res.status(400).json({ error: 'أدخل عدد القطع (عدد صحيح موجب)' })
   const mode = req.body.mode === 'per_kg' ? 'per_kg' : 'per_piece'
   const rate = Number(req.body.rate) || 0
-  if (rate < 0) return res.status(400).json({ error: 'السعر لا يمكن أن يكون سالبًا' })
-  const wpp = Number(s.weight_per_piece) || 0
-  const wkg = round2(p * wpp)
-  const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
-  let destId = null
-  if (req.body.algeria_office_user_id) {
-    const dest = await db.prepare("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'").get(req.body.algeria_office_user_id, req.user.office_id)
-    if (!dest) return res.status(400).json({ error: 'اختر مكتب الجزائر المستلم' })
-    destId = dest.id
+  if (!Number.isFinite(rate) || rate < 0) return res.status(400).json({ error: 'السعر لا يمكن أن يكون سالبًا' })
+  let id = null, code = null, shipCode = null, travelerUserId = null
+  try {
+    await withTx(async (tx) => {
+      // قفل صف الشحنة: يمنع طلبين متزامنين من تجاوز الكمية المتبقية (فحص-ثم-إدراج ذرّي)
+      const sr = await tx.q('SELECT * FROM shipments WHERE id=? AND office_id=? FOR UPDATE', [req.params.id, req.user.office_id])
+      const s = sr.rows[0]
+      if (!s) throw businessError(404, 'السلعة غير موجودة')
+      const tr = await tx.q('SELECT * FROM travelers WHERE id=? AND office_id=?', [req.body.traveler_id, req.user.office_id])
+      const t = tr.rows[0]
+      if (!t) throw businessError(400, 'اختر مسافرًا من القائمة')
+      const sumR = await tx.q('SELECT COALESCE(SUM(pieces),0)::int AS s FROM allocations WHERE shipment_id=?', [s.id])
+      const total = Number(s.pieces) || 0
+      const remaining = total - Number(sumR.rows[0]?.s || 0)
+      if (p > remaining) throw businessError(400, `المتبقي فقط ${remaining} قطعة`)
+      let destId = null
+      if (req.body.algeria_office_user_id) {
+        const dr = await tx.q("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'", [req.body.algeria_office_user_id, req.user.office_id])
+        if (!dr.rows[0]) throw businessError(400, 'اختر مكتب الجزائر المستلم')
+        destId = dr.rows[0].id
+      }
+      const wpp = Number(s.weight_per_piece) || 0
+      const wkg = round2(p * wpp)
+      const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
+      id = uid(); code = makeCode('TR'); shipCode = s.code; travelerUserId = t.traveler_user_id || null
+      await tx.q('INSERT INTO allocations (id, code, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status, algeria_office_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [id, code, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned', destId])
+      for (const stage of STAGE_ORDER) await tx.q('INSERT INTO allocation_stages (allocation_id, stage, status) VALUES (?,?,?)', [id, stage, 'pending'])
+    })
+  } catch (e) {
+    if (e && e.httpStatus) return res.status(e.httpStatus).json({ error: e.publicMessage })
+    throw e
   }
-  const id = uid()
-  const code = makeCode('TR')
-  await db.prepare('INSERT INTO allocations (id, code, shipment_id, office_id, traveler_id, traveler_user_id, traveler_name, traveler_phone_china, traveler_phone_algeria, traveler_passport, traveler_wilaya, traveler_commune, traveler_neighborhood, pieces, weight_per_piece, weight_kg, mode, rate, total, status, algeria_office_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(id, code, s.id, req.user.office_id, t.id, t.traveler_user_id || null, t.name, t.phone_china, t.phone_algeria, t.passport, t.wilaya, t.commune, t.neighborhood, p, wpp, wkg, mode, rate, amount, 'assigned', destId)
-  await initAllocationStages(id)
-  await deriveShipmentStatus(s.id)
-  await audit(req.user, 'allocation.create', 'shipment', s.id)
+  await deriveShipmentStatus(req.params.id)
+  await audit(req.user, 'allocation.create', 'shipment', req.params.id)
   // إشعار للمسافر عند تخصيص شحنة له
-  if (t.traveler_user_id) {
+  if (travelerUserId) {
     await db.prepare('INSERT INTO notifications (id, office_id, user_id, type, title, body) VALUES (?,?,?,?,?,?)')
-      .run(uid(), req.user.office_id, t.traveler_user_id, 'assignment', 'تم تخصيص شحنة لك', `تم تخصيص الشحنة ${s.code} لك من مكتب الصين.`)
+      .run(uid(), req.user.office_id, travelerUserId, 'assignment', 'تم تخصيص شحنة لك', `تم تخصيص الشحنة ${shipCode} لك من مكتب الصين.`)
   }
   const created = await db.prepare('SELECT * FROM allocations WHERE id=?').get(id)
   created.stages = await stagesOfAllocation(id)
@@ -616,51 +681,63 @@ router.post('/:id/allocations', async (req, res) => {
 
 router.put('/:id/allocations/:aid', async (req, res) => {
   if (!isChinaOffice(req.user)) return res.status(403).json({ error: 'لا تملك الصلاحية' })
-  const s = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
-  if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
-  const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
-  if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
   const p = Number(req.body.pieces) || 0
-  if (p <= 0) return res.status(400).json({ error: 'أدخل عدد القطع' })
-  const total = Number(s.pieces) || 0
-  const others = (await allocatedPieces(s.id)) - (Number(a.pieces) || 0)
-  const remaining = total - others
-  if (p > remaining) return res.status(400).json({ error: `المتبقي فقط ${remaining} قطعة` })
+  if (!Number.isInteger(p) || p <= 0) return res.status(400).json({ error: 'أدخل عدد القطع (عدد صحيح موجب)' })
   const mode = req.body.mode === 'per_kg' ? 'per_kg' : 'per_piece'
   const rate = Number(req.body.rate) || 0
-  if (rate < 0) return res.status(400).json({ error: 'السعر لا يمكن أن يكون سالبًا' })
-  const wpp = Number(s.weight_per_piece) || 0
-  const wkg = round2(p * wpp)
-  const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
-  let t = null
-  if (req.body.traveler_id && req.body.traveler_id !== a.traveler_id) {
-    t = await db.prepare('SELECT * FROM travelers WHERE id=? AND office_id=?').get(req.body.traveler_id, req.user.office_id)
-    if (!t) return res.status(400).json({ error: 'اختر مسافرًا من القائمة' })
+  if (!Number.isFinite(rate) || rate < 0) return res.status(400).json({ error: 'السعر لا يمكن أن يكون سالبًا' })
+  try {
+    await withTx(async (tx) => {
+      const sr = await tx.q('SELECT * FROM shipments WHERE id=? AND office_id=? FOR UPDATE', [req.params.id, req.user.office_id])
+      const s = sr.rows[0]
+      if (!s) throw businessError(404, 'السلعة غير موجودة')
+      const ar = await tx.q('SELECT * FROM allocations WHERE id=? AND shipment_id=?', [req.params.aid, s.id])
+      const a = ar.rows[0]
+      if (!a) throw businessError(404, 'الحصة غير موجودة')
+      const sumR = await tx.q('SELECT COALESCE(SUM(pieces),0)::int AS s FROM allocations WHERE shipment_id=?', [s.id])
+      const total = Number(s.pieces) || 0
+      const others = Number(sumR.rows[0]?.s || 0) - (Number(a.pieces) || 0)
+      const remaining = total - others
+      if (p > remaining) throw businessError(400, `المتبقي فقط ${remaining} قطعة`)
+      let t = null
+      if (req.body.traveler_id && req.body.traveler_id !== a.traveler_id) {
+        const tr = await tx.q('SELECT * FROM travelers WHERE id=? AND office_id=?', [req.body.traveler_id, req.user.office_id])
+        t = tr.rows[0] || null
+        if (!t) throw businessError(400, 'اختر مسافرًا من القائمة')
+      }
+      let destId = a.algeria_office_user_id
+      if (req.body.algeria_office_user_id !== undefined) {
+        if (req.body.algeria_office_user_id) {
+          const dr = await tx.q("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'", [req.body.algeria_office_user_id, req.user.office_id])
+          if (!dr.rows[0]) throw businessError(400, 'اختر مكتب الجزائر المستلم')
+          destId = dr.rows[0].id
+        } else destId = null
+      }
+      const wpp = Number(s.weight_per_piece) || 0
+      const wkg = round2(p * wpp)
+      const amount = round2(mode === 'per_kg' ? wkg * rate : p * rate)
+      await tx.q('UPDATE allocations SET pieces=?, weight_per_piece=?, weight_kg=?, mode=?, rate=?, total=?, traveler_id=?, traveler_user_id=?, traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, algeria_office_user_id=?, updated_at=now() WHERE id=?', [
+        p, wpp, wkg, mode, rate, amount,
+        t ? t.id : a.traveler_id,
+        t ? (t.traveler_user_id || null) : a.traveler_user_id,
+        t ? t.name : a.traveler_name,
+        t ? t.phone_china : a.traveler_phone_china,
+        t ? t.phone_algeria : a.traveler_phone_algeria,
+        t ? t.passport : a.traveler_passport,
+        t ? t.wilaya : a.traveler_wilaya,
+        t ? t.commune : a.traveler_commune,
+        t ? t.neighborhood : a.traveler_neighborhood,
+        destId,
+        a.id
+      ])
+    })
+  } catch (e) {
+    if (e && e.httpStatus) return res.status(e.httpStatus).json({ error: e.publicMessage })
+    throw e
   }
-  let destId = a.algeria_office_user_id
-  if (req.body.algeria_office_user_id !== undefined) {
-    if (req.body.algeria_office_user_id) {
-      const dest = await db.prepare("SELECT * FROM users WHERE id=? AND office_id=? AND branch='algeria'").get(req.body.algeria_office_user_id, req.user.office_id)
-      if (!dest) return res.status(400).json({ error: 'اختر مكتب الجزائر المستلم' })
-      destId = dest.id
-    } else destId = null
-  }
-  await db.prepare('UPDATE allocations SET pieces=?, weight_per_piece=?, weight_kg=?, mode=?, rate=?, total=?, traveler_id=?, traveler_user_id=?, traveler_name=?, traveler_phone_china=?, traveler_phone_algeria=?, traveler_passport=?, traveler_wilaya=?, traveler_commune=?, traveler_neighborhood=?, algeria_office_user_id=?, updated_at=now() WHERE id=?')
-    .run(p, wpp, wkg, mode, rate, amount,
-      t ? t.id : a.traveler_id,
-      t ? (t.traveler_user_id || null) : a.traveler_user_id,
-      t ? t.name : a.traveler_name,
-      t ? t.phone_china : a.traveler_phone_china,
-      t ? t.phone_algeria : a.traveler_phone_algeria,
-      t ? t.passport : a.traveler_passport,
-      t ? t.wilaya : a.traveler_wilaya,
-      t ? t.commune : a.traveler_commune,
-      t ? t.neighborhood : a.traveler_neighborhood,
-      destId,
-      a.id)
-  await deriveShipmentStatus(s.id)
-  const updated = await db.prepare('SELECT * FROM allocations WHERE id=?').get(a.id)
-  updated.stages = await stagesOfAllocation(a.id)
+  await deriveShipmentStatus(req.params.id)
+  const updated = await db.prepare('SELECT * FROM allocations WHERE id=?').get(req.params.aid)
+  updated.stages = await stagesOfAllocation(req.params.aid)
   updated.piece_price = updated.mode === 'per_piece' ? (Number(updated.rate) || 0) : round2((Number(updated.rate) || 0) * (Number(updated.weight_per_piece) || 0))
   res.json({ allocation: updated })
 })
@@ -714,7 +791,10 @@ router.post('/:id/allocations/:aid/stage', async (req, res) => {
   const done = status === 'done'
   const existing = await db.prepare('SELECT * FROM allocation_stages WHERE allocation_id=? AND stage=?').get(a.id, stage)
   let savedPhoto = null
-  if (photo) { try { savedPhoto = await saveImage(photo) } catch {} }
+  if (photo) {
+    savedPhoto = await saveImage(photo)
+    if (!savedPhoto) return res.status(400).json({ error: 'صورة المرحلة غير صالحة — استخدم صورة PNG/JPG/WebP/GIF' })
+  }
   const finalPhoto = savedPhoto || (existing ? existing.photo : null)
   const finalDifficulty = stage === 'customs' ? (airport_difficulty || (existing ? existing.airport_difficulty : null)) : null
   const doneAt = done ? new Date().toISOString() : null

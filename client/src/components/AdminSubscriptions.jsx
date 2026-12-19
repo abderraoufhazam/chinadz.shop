@@ -246,7 +246,8 @@ function ActivateModal({ office, settings, onClose, onDone }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const defaultPrice = months === 3 ? settings.price_3m : months === 6 ? settings.price_6m : settings.price_12m
+  const priceFor = (m) => (m === 3 ? settings.price_3m : m === 6 ? settings.price_6m : settings.price_12m)
+  const defaultPrice = priceFor(months)
 
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true)
@@ -263,7 +264,7 @@ function ActivateModal({ office, settings, onClose, onDone }) {
       <ErrorBox>{err}</ErrorBox>
       <form onSubmit={submit}>
         <Field label="المدة">
-          <select className="input" value={months} onChange={(e) => { setMonths(Number(e.target.value)); if (defaultPrice) setAmount(String(defaultPrice)) }}>
+          <select className="input" value={months} onChange={(e) => { const m = Number(e.target.value); setMonths(m); const pr = priceFor(m); if (pr) setAmount(String(pr)) }}>
             {PLAN_OPTS.map((p) => <option key={p.v} value={p.v}>{p.l}</option>)}
           </select>
         </Field>

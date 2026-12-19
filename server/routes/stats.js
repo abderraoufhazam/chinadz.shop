@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { requireActiveSubscription } from '../subscription.js'
+import { isValidDateParam } from '../util.js'
 
 const router = Router()
 router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription)
@@ -16,8 +17,8 @@ function rangeFilter(req) {
   if (r === 'year') return { sql: " AND s.created_at >= date_trunc('year', now())", params: [] }
   if (r === 'custom') {
     const c = []; const p = []
-    if (req.query.from) { c.push('s.created_at >= ?'); p.push(req.query.from) }
-    if (req.query.to) { c.push('s.created_at <= ?'); p.push(req.query.to) }
+    if (req.query.from) { c.push('s.created_at >= ?'); p.push(String(req.query.from)) }
+    if (req.query.to) { c.push('s.created_at <= ?'); p.push(String(req.query.to)) }
     return { sql: c.length ? ' AND ' + c.join(' AND ') : '', params: p }
   }
   return { sql: '', params: [] }
@@ -25,6 +26,7 @@ function rangeFilter(req) {
 
 // ===== لوحة إحصائيات المكتب =====
 router.get('/office', async (req, res) => {
+  if (req.query.range === 'custom' && (!isValidDateParam(req.query.from) || !isValidDateParam(req.query.to))) return res.status(400).json({ error: 'صيغة التاريخ غير صحيحة' })
   const oid = req.user.office_id
   const rf = rangeFilter(req)
   const where = `s.office_id = ?${rf.sql}`
@@ -95,6 +97,7 @@ router.get('/travelers', async (req, res) => {
 
 // ===== أداء الموظفين (من سجل العمليات) =====
 router.get('/staff', async (req, res) => {
+  if (req.query.range === 'custom' && (!isValidDateParam(req.query.from) || !isValidDateParam(req.query.to))) return res.status(400).json({ error: 'صيغة التاريخ غير صحيحة' })
   const oid = req.user.office_id
   const rf = rangeFilter(req).sql ? '' : '' // فلتر زمني على سجل العمليات
   let timeSql = ''
@@ -106,8 +109,8 @@ router.get('/staff', async (req, res) => {
   else if (r === '90d') timeSql = " AND al.created_at >= now() - interval '90 days'"
   else if (r === 'year') timeSql = " AND al.created_at >= date_trunc('year', now())"
   else if (r === 'custom') {
-    if (req.query.from) { timeSql += " AND al.created_at >= ?"; timeParams.push(req.query.from) }
-    if (req.query.to) { timeSql += " AND al.created_at <= ?"; timeParams.push(req.query.to) }
+    if (req.query.from) { timeSql += " AND al.created_at >= ?"; timeParams.push(String(req.query.from)) }
+    if (req.query.to) { timeSql += " AND al.created_at <= ?"; timeParams.push(String(req.query.to)) }
   }
   const rows = await db.prepare(`
     SELECT u.id, u.name, u.role,

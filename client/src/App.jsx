@@ -12,6 +12,7 @@ import PlatformDashboard from './pages/PlatformDashboard'
 import Warehouse from './pages/Warehouse'
 import Branding from './pages/Branding'
 import ExpiredPage from './components/ExpiredPage'
+import ActivationGate from './components/ActivationGate'
 import SubdomainApp from './pages/SubdomainApp'
 
 const ROOT_DOMAIN = 'chinadz.shop'
@@ -52,8 +53,10 @@ export default function App() {
 }
 
 function MainApp() {
-  const { user, loading } = useAuth()
+  const { user, loading, needsActivation } = useAuth()
   if (loading) return <div className="loading-screen">جاري التحميل…</div>
+  // مكتب معلّق (سواء دخل بكلمة السر أو Google): شاشة التفعيل قبل أي لوحة
+  if (user && needsActivation) return <ActivationGate />
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to={homeOf(user)} replace /> : <Login />} />

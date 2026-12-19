@@ -2,32 +2,42 @@ import { Router } from 'express'
 import jwt from 'jsonwebtoken'
 import crypto from 'node:crypto'
 import { db, audit } from '../db.js'
-import { requireAuth, signToken, invalidateSessions } from '../auth.js'
+import { requireAuth, signToken, invalidateSessions, SECRET } from '../auth.js'
 import { verifyTotp } from '../totp.js'
 import { subscriptionStatus } from '../subscription.js'
 import { hashPassword, verifyPassword, uid, makeCode, saveImage } from '../util.js'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BASE_URL } from '../config.js'
 
 const router = Router()
-const JWT_SECRET = process.env.JWT_SECRET || 'chinadz-dev-secret-change-me'
+const IS_PROD = process.env.NODE_ENV === 'production'
 
-// ===== حماية من المحاولات المتكررة (على قاعدة البيانات — تعمل عبر كل النسخ) =====
+// ===== حماية من المحاولات المتكررة (ذرّية على قاعدة البيانات — تعمل عبر كل النسخ) =====
+// تُرجع true إذا تجاوز العدد الحد المسموح في النافذة الزمنية. العدد الجديد يُحسب ذرّيًا بـ ON CONFLICT.
 async function tooMany(key, max = 12, windowMs = 10 * 60 * 1000) {
-  const row = await db.prepare('SELECT * FROM rate_limits WHERE key=?').get(key)
-  if (!row) {
-    await db.prepare('INSERT INTO rate_limits (key, count, first_at) VALUES (?,1,now()) ON CONFLICT (key) DO UPDATE SET count=rate_limits.count+1').run(key)
-    return false
-  }
-  const age = Date.now() - new Date(row.first_at).getTime()
-  if (age > windowMs) {
-    await db.prepare('UPDATE rate_limits SET count=1, first_at=now() WHERE key=?').run(key)
-    return false
-  }
-  if (Number(row.count) >= max) return true
-  await db.prepare('UPDATE rate_limits SET count=count+1 WHERE key=?').run(key)
-  return false
+  const row = await db.prepare(
+    `INSERT INTO rate_limits (key, count, first_at) VALUES (?,1,now())
+     ON CONFLICT (key) DO UPDATE SET
+       count = CASE WHEN rate_limits.first_at < now() - (? * interval '1 millisecond') THEN 1 ELSE rate_limits.count + 1 END,
+       first_at = CASE WHEN rate_limits.first_at < now() - (? * interval '1 millisecond') THEN now() ELSE rate_limits.first_at END
+     RETURNING count`
+  ).get(key, windowMs, windowMs)
+  return Number(row?.count || 0) > max
 }
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim()
+const safeEqual = (a, b) => {
+  const x = Buffer.from(String(a))
+  const y = Buffer.from(String(b))
+  if (!x.length || x.length !== y.length) return false
+  return crypto.timingSafeEqual(x, y)
+}
+// حد التسجيل: 20 محاولة/ساعة لكل IP (يمنع إغراق الحسابات/المكاتب المعلقة)
+async function registerLimited(req, res) {
+  if (await tooMany('register:' + clientIp(req), 20, 60 * 60 * 1000)) {
+    res.status(429).json({ error: 'محاولات تسجيل كثيرة — حاول لاحقًا' })
+    return true
+  }
+  return false
+}
 
 const normPhone = (p) => String(p || '').replace(/[\s-]/g, '')
 const validCnPhone = (p) => /^(?:\+86|0086)?1[3-9]\d{9}$/.test(p)
@@ -65,6 +75,7 @@ async function publicUserWithOffice(u) {
 // ===== تسجيل مسافر (بريد + كلمة سر) =====
 router.post('/register', async (req, res) => {
   try {
+    if (await registerLimited(req, res)) return
     const { email, password, name, phone_china, phone_algeria, passport, wilaya, commune, neighborhood, phone } = req.body
     if (!email || !password || !name || !passport) return res.status(400).json({ error: 'املأ كل الحقول المطلوبة' })
     if (String(password).length < 6) return res.status(400).json({ error: 'كلمة السر 6 أحرف على الأقل' })
@@ -78,12 +89,13 @@ router.post('/register', async (req, res) => {
     ).run(id, 'traveler', String(name), phone_algeria || phone_china || phone || null, phone_china || null, phone_algeria || null, em, hash, String(passport), memberCode, wilaya || null, commune || null, neighborhood || null)
     const user = await db.prepare('SELECT * FROM users WHERE id=?').get(id)
     res.json({ token: signToken(user), user: publicUser(user) })
-  } catch (e) { res.status(500).json({ error: e.message }) }
+  } catch (e) { console.error('[register]', e?.code || e?.message); res.status(500).json({ error: 'تعذر إتمام التسجيل — حاول لاحقًا' }) }
 })
 
 // ===== تسجيل مكتب (بريد + كلمة سر) =====
 router.post('/register-office', async (req, res) => {
   try {
+    if (await registerLimited(req, res)) return
     const { email, password, name, office_name, phone_china, phone_algeria, wilaya, commune } = req.body
     if (!email || !password || !name || !office_name || !phone_china || !phone_algeria) return res.status(400).json({ error: 'املأ كل الحقول الإلزامية' })
     if (String(password).length < 6) return res.status(400).json({ error: 'كلمة السر 6 أحرف على الأقل' })
@@ -96,15 +108,16 @@ router.post('/register-office', async (req, res) => {
     await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(uid(), 'manager', officeId, 'all', String(name), phone_algeria || null, phone_china || null, phone_algeria || null, em, hash)
     res.json({ ok: true, message: 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة' })
-  } catch (e) { res.status(500).json({ error: e.message }) }
+  } catch (e) { console.error('[register-office]', e?.code || e?.message); res.status(500).json({ error: 'تعذر إتمام التسجيل — حاول لاحقًا' }) }
 })
 
 // ===== تسجيل عبر Google (يُستدعى بعد عودة البريد من Google) =====
 router.post('/register-google', async (req, res) => {
   try {
+    if (await registerLimited(req, res)) return
     const { google_token, type, name, office_name, phone_china, phone_algeria, passport, wilaya, commune, neighborhood, logo } = req.body
     let claims
-    try { claims = jwt.verify(String(google_token || ''), JWT_SECRET) } catch { return res.status(400).json({ error: 'انتهت صلاحية التحقق من Google، أعد المحاولة' }) }
+    try { claims = jwt.verify(String(google_token || ''), SECRET) } catch { return res.status(400).json({ error: 'انتهت صلاحية التحقق من Google، أعد المحاولة' }) }
     const email = String(claims.email || '').toLowerCase().trim()
     if (!email) return res.status(400).json({ error: 'بريد Google غير صالح' })
 
@@ -144,34 +157,43 @@ router.post('/register-google', async (req, res) => {
     await db.prepare('INSERT INTO users (id, role, office_id, branch, name, phone, phone_china, phone_algeria, email, password_hash) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(uid(), 'manager', officeId, 'all', String(name).trim(), dz || null, cz || null, dz || null, email, '')
     res.json({ ok: true, message: 'تم إنشاء حساب مكتبك — بانتظار موافقة الإدارة' })
-  } catch (e) { res.status(500).json({ error: e.message }) }
+  } catch (e) { console.error('[register-google]', e?.code || e?.message); res.status(500).json({ error: 'تعذر إتمام التسجيل — حاول لاحقًا' }) }
 })
 
 // ===== تسجيل الدخول =====
 router.post('/login', async (req, res) => {
   try {
     const ip = clientIp(req)
-    if (await tooMany(`login:${ip}`, 12, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
+    // سقف عام لكل IP (لا يُصفَّر بنجاح تسجيل دخول — يمنع إعادة تعيين العدّاد بحساب خاص)
+    if (await tooMany('login-ip:' + ip, 60, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
     const identifier = String((req.body.phone ?? req.body.email ?? req.body.username) || '').trim()
     const secretInput = identifier.toLowerCase()
-    const adminSecret = String(process.env.ADMIN_SECRET || 'mepirf').toLowerCase()
-    if (secretInput === adminSecret) {
+    const adminSecret = String(process.env.ADMIN_SECRET || '').toLowerCase()
+    const adminSecretOk = !!adminSecret && safeEqual(secretInput, adminSecret)
+    if (adminSecretOk) {
+      // حد مستقل لمحاولات الإدارة (لا يتأثر بأي تسجيل دخول عادي ولا يُصفَّر)
+      if (await tooMany('admin-login:' + ip, 8, 15 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
+      const totpSecret = process.env.ADMIN_TOTP_SECRET || ''
+      if (IS_PROD && !totpSecret) return res.status(503).json({ error: 'دخول الإدارة غير مُهيّأ — راجع إعدادات الخادم' })
       const admin = await db.prepare("SELECT * FROM users WHERE role='admin'").get()
-      if (!admin) return res.status(401).json({ error: 'لا يوجد حساب إدارة' })
-      // عامل ثانٍ (2FA): إن فُعّل، يتطلب رمز تحقق صحيحًا
-      const totpSecret = process.env.ADMIN_TOTP_SECRET
+      if (!admin) return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
+      // عامل ثانٍ إلزامي في الإنتاج (وإن فُعّل في أي بيئة): TOTP
       if (totpSecret) {
         const code = String(req.body.code || '').trim()
         if (!verifyTotp(totpSecret, code)) {
           await audit(admin, 'auth.admin_2fa_fail', 'login', admin.id, { ip }).catch(() => {})
-          return res.status(401).json({ error: 'رمز التحقق غير صحيح' })
+          return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
         }
       }
       await audit(admin, 'auth.admin_secret', 'login', admin.id, { ip }).catch(() => {})
-      return res.json({ token: signToken(admin), user: publicUser(admin) })
+      return res.json({ token: signToken(admin, { via: 'admin' }), user: publicUser(admin) })
     }
+    // حد مستقل لكل (IP + معرّف) — يُصفَّر فقط عند نجاح دخول نفس المعرّف (لا يفتح تخمين حساب آخر)
+    const idKey = 'login-id:' + ip + ':' + identifier.toLowerCase()
+    if (await tooMany(idKey, 10, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر بضع دقائق ثم حاول مجددًا' })
     const user = await db.prepare('SELECT * FROM users WHERE username = ? OR phone = ? OR email = ?').get(identifier, identifier, identifier.toLowerCase())
-    if (!user || !['admin', 'manager', 'staff', 'traveler'].includes(user.role)) {
+    // حساب الإدارة لا يدخل بكلمة مرور إطلاقًا — فقط بالسر + TOTP (يمنع تجاوز 2FA بكلمة مرور seed)
+    if (!user || !['manager', 'staff', 'traveler'].includes(user.role)) {
       await audit({}, 'auth.failed', 'login', identifier, { ip }).catch(() => {})
       return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
     }
@@ -179,7 +201,7 @@ router.post('/login', async (req, res) => {
       await audit(user, 'auth.failed', 'login', identifier, { ip }).catch(() => {})
       return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' })
     }
-    await db.prepare('DELETE FROM rate_limits WHERE key=?').run(`login:${ip}`).catch(() => {})
+    await db.prepare('DELETE FROM rate_limits WHERE key=?').run(idKey).catch(() => {})
     if (user.status === 'pending') return res.status(403).json({ error: 'حسابك بانتظار موافقة الإدارة' })
     let needs_activation = false
     if (user.role === 'manager' || user.role === 'staff') {
@@ -194,8 +216,9 @@ router.post('/login', async (req, res) => {
     const st = (user.role === 'manager' || user.role === 'staff') && user.branch !== 'algeria' && user.office_id
       ? await subscriptionStatus(user.office_id)
       : { status: null, subscription: null, days_left: 0 }
-    res.json({ token: signToken(user), user: await publicUserWithOffice(user), needs_activation, subscription_status: st.status, subscription: st.subscription, days_left: st.days_left || 0 })
+    res.json({ token: signToken(user), user: await publicUserWithOffice(user), needs_activation, activation_ready: needs_activation, subscription_status: st.status, subscription: st.subscription, days_left: st.days_left || 0 })
   } catch (e) {
+    console.error('[login]', e?.code || e?.message)
     res.status(500).json({ error: 'خطأ في الخادم — حاول لاحقًا' })
   }
 })
@@ -205,7 +228,7 @@ router.get('/google', (req, res) => {
   if (!GOOGLE_CLIENT_ID) return res.status(500).send('Google login غير مُهيّأ — أضف GOOGLE_CLIENT_ID')
   const mode = req.query.mode === 'register' ? 'register' : 'login'
   const type = req.query.type === 'office' ? 'office' : 'traveler'
-  const state = jwt.sign({ mode, type, n: crypto.randomBytes(8).toString('hex') }, JWT_SECRET, { expiresIn: '10m' })
+  const state = jwt.sign({ mode, type, n: crypto.randomBytes(8).toString('hex') }, SECRET, { expiresIn: '10m' })
   const redirect = `${BASE_URL}/api/auth/google/callback`
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
@@ -224,7 +247,7 @@ router.get('/google/callback', async (req, res) => {
     const { code, state } = req.query
     if (!code || !state) return res.redirect('/login')
     let intent = null
-    try { intent = jwt.verify(String(state), JWT_SECRET) } catch { return res.redirect('/login') }
+    try { intent = jwt.verify(String(state), SECRET) } catch { return res.redirect('/login') }
     if (!intent || !['login', 'register'].includes(intent.mode)) return res.redirect('/login')
     const mode = intent.mode
     const type = intent.type === 'office' ? 'office' : 'traveler'
@@ -246,8 +269,10 @@ router.get('/google/callback', async (req, res) => {
     const info = await infoRes.json()
     const email = String(info.email || '').toLowerCase().trim()
     if (!email) return res.redirect('/login')
+    // لا نقبل بريد Google غير موثّق (يمنع انتحال بريد حساب آخر)
+    if (!(info.email_verified === true || info.verified_email === true)) return res.redirect('/login?google_err=unverified')
     if (mode === 'register') {
-      const regToken = jwt.sign({ email, name: info.name || '', type }, JWT_SECRET, { expiresIn: '15m' })
+      const regToken = jwt.sign({ email, name: info.name || '', type }, SECRET, { expiresIn: '15m' })
       return res.redirect(`/login?google_reg=${encodeURIComponent(regToken)}`)
     }
     let user = await db.prepare('SELECT * FROM users WHERE email=?').get(email)
@@ -257,6 +282,15 @@ router.get('/google/callback', async (req, res) => {
       await db.prepare('INSERT INTO users (id, role, name, email, member_code, password_hash) VALUES (?,?,?,?,?,?)')
         .run(id, 'traveler', String(info.name || email), email, memberCode, '')
       user = await db.prepare('SELECT * FROM users WHERE id=?').get(id)
+    } else {
+      // حماية الحسابات الحساسة: الإدارة لا تدخل عبر Google، وأصحاب كلمات السر يستخدمونها (منع pre-hijack وتجاوز TOTP)
+      if (user.role === 'admin') return res.redirect('/login?google_err=admin')
+      if (String(user.password_hash || '').length > 0) return res.redirect('/login?google_err=password')
+      if (user.status === 'rejected' || user.status === 'pending') return res.redirect('/login?google_err=blocked')
+      if (user.office_id) {
+        const office = await db.prepare('SELECT id, status FROM offices WHERE id=?').get(user.office_id)
+        if (!office || office.status === 'rejected') return res.redirect('/login?google_err=blocked')
+      }
     }
     res.redirect(`/?token=${encodeURIComponent(signToken(user))}`)
   } catch (e) {
@@ -270,10 +304,16 @@ router.post('/activate', requireAuth, async (req, res) => {
   if (req.user.role !== 'manager' && req.user.role !== 'staff') return res.status(403).json({ error: 'لا تملك الصلاحية' })
   const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(req.user.office_id)
   if (!office) return res.status(404).json({ error: 'المكتب غير موجود' })
+  if (office.status === 'active') return res.status(400).json({ error: 'المكتب مفعّل بالفعل' })
+  // التفعيل الذاتي مسموح للمكتب المعلّق فقط — لا يُستخدم لإلغاء رفض إداري أو إعادة تفعيل مكتب
+  if (office.status !== 'pending') return res.status(403).json({ error: 'لا يمكن تفعيل هذا المكتب — راجع الإدارة' })
   if (!office.subscription_code) return res.status(400).json({ error: 'لا يوجد كود تفعيل لهذا المكتب' })
   const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (norm(req.body.code) !== norm(office.subscription_code)) return res.status(400).json({ error: 'الكود غير صحيح' })
-  await db.prepare("UPDATE offices SET status='active' WHERE id=?").run(office.id)
+  // التفعيل مرة واحدة: تُمسح الحالة إلى active ويُستهلك الكود (لا يمكن إعادة استخدامه)
+  const r = await db.prepare("UPDATE offices SET status='active', subscription_code=NULL WHERE id=? AND status='pending' AND subscription_code=?").run(office.id, office.subscription_code)
+  if (!r.changes) return res.status(409).json({ error: 'تعذّر التفعيل — أعد المحاولة' })
+  await audit(req.user, 'office.activate', 'office', office.id).catch(() => {})
   res.json({ ok: true })
 })
 
@@ -281,9 +321,12 @@ router.post('/activate', requireAuth, async (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   const u = req.user
   let needs_activation = false
+  let activation_ready = false
   if ((u.role === 'manager' || u.role === 'staff') && u.office_id) {
     const office = await db.prepare('SELECT * FROM offices WHERE id=?').get(u.office_id)
-    needs_activation = !!(office && office.status === 'pending' && office.subscription_code)
+    // أي مكتب معلّق يجب تفعيله قبل استخدام المنصة (سواء صدر الكود أم لا)
+    needs_activation = !!(office && office.status === 'pending')
+    activation_ready = !!(office && office.status === 'pending' && office.subscription_code)
   }
   // حالة الاشتراك للمكتب الصيني
   let subscription_status = null
@@ -295,11 +338,12 @@ router.get('/me', requireAuth, async (req, res) => {
     subscription = st.subscription
     days_left = st.days_left || 0
   }
-  res.json({ user: await publicUserWithOffice(u), needs_activation, subscription_status, subscription, days_left })
+  res.json({ user: await publicUserWithOffice(u), needs_activation, activation_ready, subscription_status, subscription, days_left })
 })
 
 // ===== تغيير كلمة السر (يتطلب القديمة) =====
 router.post('/change-password', requireAuth, async (req, res) => {
+  if (await tooMany(`change-pw:${req.user.id}`, 10, 10 * 60 * 1000)) return res.status(429).json({ error: 'محاولات كثيرة — انتظر قليلًا' })
   const { old_password, new_password } = req.body
   if (!(await verifyPassword(String(old_password || ''), req.user.password_hash))) {
     return res.status(400).json({ error: 'كلمة السر القديمة غير صحيحة' })

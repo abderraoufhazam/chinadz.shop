@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
-import { uid, round2 } from '../util.js'
+import { uid, round2, paging as pageParams, isValidDateParam } from '../util.js'
 import { subscriptionStatus, latestSubscription, addMonths, PLAN_LABELS, PAYMENT_METHODS, isChinaOffice } from '../subscription.js'
 
 const router = Router()
@@ -47,9 +47,7 @@ router.get('/mine', requireAuth, async (req, res) => {
 
 router.get('/notifications', requireAuth, async (req, res) => {
   if (!req.user.office_id) return res.json({ notifications: [], unread: 0, total: 0 })
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
-  const page = Math.max(Number(req.query.page) || 1, 1)
-  const offset = (page - 1) * limit
+  const { limit, page, offset } = pageParams(req)
   const total = (await db.prepare('SELECT COUNT(*)::int c FROM notifications WHERE office_id=?').get(req.user.office_id)).c
   const rows = await db.prepare(`
     SELECT n.*, (nr.id IS NOT NULL) AS read
@@ -151,6 +149,7 @@ router.post('/offices/:id/activate', requireAuth, requireRole('admin'), async (r
   if (latest && new Date(latest.end_date).getTime() > Date.now()) {
     startIso = latest.end_date
   } else if (req.body.start_date) {
+    if (!isValidDateParam(req.body.start_date)) return res.status(400).json({ error: 'صيغة تاريخ البداية غير صحيحة' })
     startIso = new Date(req.body.start_date).toISOString()
   } else {
     startIso = new Date().toISOString()

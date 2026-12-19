@@ -2,8 +2,10 @@ import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { requireActiveSubscription } from '../subscription.js'
-import { uid, makeClientCode, saveImage, hashPassword } from '../util.js'
+import { uid, makeClientCode, saveImage, hashPassword, paging as pageParams } from '../util.js'
 import { canEditBranding, cleanupUnusedBrandFile } from '../branding-util.js'
+import { validateImage } from '../image-util.js'
+import { invalidateSessions } from '../auth.js'
 
 const router = Router()
 router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription)
@@ -13,9 +15,7 @@ const isChinaOffice = (u) => u.branch !== 'algeria'
 
 // ===== الزبائن =====
 router.get('/clients', async (req, res) => {
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
-  const page = Math.max(Number(req.query.page) || 1, 1)
-  const offset = (page - 1) * limit
+  const { limit, page, offset } = pageParams(req)
   const q = String(req.query.q || '').trim()
   const clauses = ['c.office_id = ?']
   const params = [req.user.office_id]
@@ -65,9 +65,7 @@ router.delete('/clients/:id', async (req, res) => {
 
 // ===== المسافرون =====
 router.get('/travelers', async (req, res) => {
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
-  const page = Math.max(Number(req.query.page) || 1, 1)
-  const offset = (page - 1) * limit
+  const { limit, page, offset } = pageParams(req)
   const q = String(req.query.q || '').trim()
   const clauses = ['t.office_id = ?']
   const params = [req.user.office_id]
@@ -169,6 +167,8 @@ router.put('/algeria-office/:id', async (req, res) => {
     if (String(password).length < 6) return res.status(400).json({ error: 'كلمة السر 6 أحرف على الأقل' })
     const hash = await hashPassword(String(password))
     await db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, u.id)
+    // إبطال جلسات الموظف القديمة فور تغيير المدير لكلمة سره
+    await invalidateSessions(u.id)
   }
   await audit(req.user, 'algeria_office.update', 'user', u.id)
   res.json({ ok: true })
@@ -213,7 +213,11 @@ router.put('/office-logo', async (req, res) => {
   const { logo } = req.body
   let saved = null
   if (logo) {
-    try { saved = await saveImage(String(logo), { prefix: `branding/${req.user.office_id}` }) } catch { return res.status(400).json({ error: 'الصورة كبيرة جدًا (الحد 8 م.ب)' }) }
+    // توحيد التحقق مع مسار الهوية: صور data URL فقط (بصمة/نوع/حجم)، بلا روابط خارجية
+    const chk = validateImage(String(logo), 2 * 1024 * 1024, 'الشعار')
+    if (chk.error) return res.status(400).json({ error: chk.error })
+    saved = await saveImage(String(logo), { prefix: `branding/${req.user.office_id}` })
+    if (!saved) return res.status(500).json({ error: 'تعذر رفع الشعار — حاول مجددًا' })
   }
   const old = await db.prepare('SELECT logo FROM offices WHERE id=?').get(req.user.office_id)
   await db.prepare('UPDATE offices SET logo=? WHERE id=?').run(saved, req.user.office_id)

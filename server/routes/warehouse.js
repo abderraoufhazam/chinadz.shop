@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { requireActiveSubscription } from '../subscription.js'
-import { uid } from '../util.js'
+import { uid, paging as pageParams } from '../util.js'
 
 const router = Router()
 router.use(requireAuth, requireRole('manager', 'staff'), requireActiveSubscription, (req, res, next) => {
@@ -46,9 +46,7 @@ router.put('/', async (req, res) => {
 // قائمة المخزون (بحث + ترقيم)
 router.get('/stock', async (req, res) => {
   const oid = req.user.office_id
-  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
-  const page = Math.max(Number(req.query.page) || 1, 1)
-  const offset = (page - 1) * limit
+  const { limit, page, offset } = pageParams(req)
   const q = String(req.query.q || '').trim()
   const clauses = ['office_id = ?', inStockClause]
   const params = [oid]

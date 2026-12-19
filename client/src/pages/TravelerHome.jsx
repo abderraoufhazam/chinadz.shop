@@ -156,9 +156,9 @@ export default function TravelerHome() {
           {tab === 'link' && (
             <Card>
               <h2>ربط بكودك</h2>
-              <p className="muted small">أدخل كود الحصة (TR-) أو كود المسافر (TRV-) الذي أعطاك إياه المكتب.</p>
+              <p className="muted small">أدخل كود الحصة (TR-) أو كود الشحنة للمسافر (TR-) الذي أعطاك إياه المكتب.</p>
               <form onSubmit={claim} className="flex">
-                <input className="input" dir="ltr" placeholder="TR-XXXXXXXX أو TRV-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value.toUpperCase())} required />
+                <input className="input" dir="ltr" placeholder="TR-XXXXXXXX" value={claimCode} onChange={(e) => setClaimCode(e.target.value.toUpperCase())} required />
                 <button className="btn primary">ربط</button>
               </form>
               <div className="small muted mt">بعد الربط، ستظهر الحصة في «حصصي» ويمكنك تحديث مسارها.</div>

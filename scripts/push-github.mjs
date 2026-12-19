@@ -90,7 +90,7 @@ async function main() {
   // 6) إنشاء commit
   const commit = await gh(`/repos/${USER}/${REPO}/git/commits`, {
     method: 'POST',
-    body: JSON.stringify({ message: 'إضافة تطبيق ChinaDz', tree: treeRes.sha, parents: [parentSha] })
+    body: JSON.stringify({ message: process.env.COMMIT_MESSAGE || 'إضافة تطبيق ChinaDz', tree: treeRes.sha, parents: [parentSha] })
   })
 
   // 7) تحديث ref
