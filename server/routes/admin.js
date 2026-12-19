@@ -3,7 +3,6 @@ import { db, audit } from '../db.js'
 import { requireAuth, requireRole } from '../auth.js'
 import { makeSerialCode } from '../util.js'
 import { ROOT_DOMAIN, RESERVED_SUBDOMAINS, normalizeSubdomainInput, slugProblem, suggestSubdomain, probeSubdomain } from '../office-host.js'
-import { voidEvidence } from '../evidence-service.js'
 
 const router = Router()
 router.use(requireAuth, requireRole('admin'))
@@ -174,17 +173,6 @@ router.get('/offices/:id/subdomain/status', async (req, res) => {
     const pr = await probeSubdomain(o.subdomain)
     res.json({ status: pr.ok ? 'active' : 'pending', url: `https://${o.subdomain}.${ROOT_DOMAIN}`, http: pr.http, checked_at })
   } catch { res.status(500).json({ error: 'تعذر فحص حالة النطاق' }) }
-})
-
-// ===== تصحيح استثنائي لإثبات استلام (مدير المنصة فقط — لا حذف، مع سبب وتدقيق) =====
-router.post('/evidence/:id/void', async (req, res) => {
-  try {
-    const r = await voidEvidence(req.user, req.params.id, req.body?.reason)
-    if (r.error) return res.status(r.status || 400).json({ error: r.error })
-    res.json(r)
-  } catch {
-    res.status(500).json({ error: 'تعذر تنفيذ التصحيح الاستثنائي' })
-  }
 })
 
 export default router

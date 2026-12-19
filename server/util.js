@@ -122,4 +122,19 @@ export async function saveImage(dataUrl, opts = {}) {
   return dataUrl
 }
 
+// حذف ملف من التخزين الخاص (private) — محاولتان لتجاوز أخطاء الشبكة العابرة (يُستخدم لتنظيف الصور اليتيمة)
+export async function deletePrivateObject(key) {
+  if (!key || typeof key !== 'string') return
+  const base = process.env.SUPABASE_URL
+  const svc = process.env.SUPABASE_SERVICE_KEY
+  if (!base || !svc) return
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetch(`${base}/storage/v1/object/private/${key}`, { method: 'DELETE', headers: { Authorization: `Bearer ${svc}` } })
+      if (r.ok || r.status === 404) return
+    } catch {}
+    await new Promise((res) => setTimeout(res, 300))
+  }
+}
+
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100

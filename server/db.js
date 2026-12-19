@@ -296,57 +296,7 @@ const SCHEMA = [
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(office_id, shipment_id, traveler_user_id)
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_traveler_ratings_user ON traveler_ratings(traveler_user_id)`,
-  // ===== التوقيع الإلكتروني وإثبات الاستلام =====
-  `CREATE TABLE IF NOT EXISTS evidence (
-    id TEXT PRIMARY KEY,
-    office_id TEXT NOT NULL,
-    shipment_id TEXT NOT NULL,
-    allocation_id TEXT,
-    operation TEXT NOT NULL,
-    signer_name TEXT NOT NULL,
-    signer_role TEXT,
-    signer_type TEXT NOT NULL,
-    signer_phone TEXT,
-    on_behalf_of TEXT,
-    method TEXT NOT NULL,
-    signature_key TEXT NOT NULL,
-    signature_sha256 TEXT,
-    employee_user_id TEXT,
-    employee_name TEXT,
-    employee_role TEXT,
-    signature_request_id TEXT,
-    signed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    voided_at TIMESTAMPTZ,
-    void_reason TEXT,
-    voided_by TEXT,
-    voided_by_name TEXT
-  )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_shipment_op ON evidence (shipment_id, operation) WHERE allocation_id IS NULL`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_alloc_op ON evidence (allocation_id, operation) WHERE allocation_id IS NOT NULL`,
-  `CREATE INDEX IF NOT EXISTS idx_evidence_shipment ON evidence(shipment_id)`,
-  `CREATE TABLE IF NOT EXISTS signature_requests (
-    id TEXT PRIMARY KEY,
-    token_hash TEXT UNIQUE NOT NULL,
-    office_id TEXT NOT NULL,
-    shipment_id TEXT NOT NULL,
-    allocation_id TEXT,
-    operation TEXT NOT NULL,
-    payload JSONB,
-    signer_prefill_name TEXT,
-    signer_type_hint TEXT,
-    created_by TEXT,
-    created_by_name TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    used_at TIMESTAMPTZ,
-    used_evidence_id TEXT,
-    cancelled_at TIMESTAMPTZ,
-    status TEXT NOT NULL DEFAULT 'pending'
-  )`,
-  `CREATE INDEX IF NOT EXISTS idx_signature_requests_shipment ON signature_requests(shipment_id, operation)`,
-  `CREATE INDEX IF NOT EXISTS idx_signature_requests_pending ON signature_requests(shipment_id) WHERE used_at IS NULL AND cancelled_at IS NULL`
+  `CREATE INDEX IF NOT EXISTS idx_traveler_ratings_user ON traveler_ratings(traveler_user_id)`
 ]
 
 const MIGRATIONS = [
@@ -383,18 +333,10 @@ const MIGRATIONS = [
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_show_contact BOOLEAN DEFAULT false',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS subdomain TEXT',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_offices_subdomain ON offices (subdomain)',
-  // ===== المراجعة الأمنية (v3): حماية الإثباتات من الحذف التتابعي + أقل صلاحية للأدوار العامة =====
-  // تحويل قيود evidence ← shipments/offices/allocations من CASCADE/SET NULL إلى RESTRICT (يُعاد إنشاؤها في FKS لاحقًا)
-  `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_evidence_office' AND conrelid='evidence'::regclass AND confdeltype <> 'r') THEN ALTER TABLE evidence DROP CONSTRAINT fk_evidence_office; END IF; END $$;`,
-  `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_evidence_shipment' AND conrelid='evidence'::regclass AND confdeltype <> 'r') THEN ALTER TABLE evidence DROP CONSTRAINT fk_evidence_shipment; END IF; END $$;`,
-  `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_evidence_allocation' AND conrelid='evidence'::regclass AND confdeltype <> 'r') THEN ALTER TABLE evidence DROP CONSTRAINT fk_evidence_allocation; END IF; END $$;`,
-  // إلغاء صلاحيات anon/authenticated/service_role عن جدولي الإثباتات (التطبيق يتصل بدور chinadz_app المالك؛ RLS مفعّل بلا سياسات)
-  `DO $$ BEGIN
-     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN REVOKE ALL ON TABLE evidence, signature_requests FROM anon; END IF;
-     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN REVOKE ALL ON TABLE evidence, signature_requests FROM authenticated; END IF;
-     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN REVOKE ALL ON TABLE evidence, signature_requests FROM service_role; END IF;
-     REVOKE ALL ON TABLE evidence, signature_requests FROM PUBLIC;
-   END $$;`
+  // ===== v4: إزالة جداول نظام التوقيع القديمة (تُنفَّذ تلقائيًا للتثبيت الجديد/الترقية من v1-v2؛
+  // أما الترقية من v3 فتُنفَّذ عبر سكربت القطع (scripts/removal-cutover.mjs) لضمان عدم إعادة إنشائها من نسخة قديمة أثناء النشر) =====
+  'DROP TABLE IF EXISTS signature_requests',
+  'DROP TABLE IF EXISTS evidence'
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====
@@ -426,16 +368,7 @@ const FKS = [
   ['fk_warehouse_unregistered_office', 'warehouse_unregistered', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_traveler_ratings_office', 'traveler_ratings', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_traveler_ratings_user', 'traveler_ratings', 'traveler_user_id', 'users', 'id', 'SET NULL'],
-  ['fk_traveler_ratings_shipment', 'traveler_ratings', 'shipment_id', 'shipments', 'id', 'SET NULL'],
-  ['fk_evidence_office', 'evidence', 'office_id', 'offices', 'id', 'RESTRICT'],
-  ['fk_evidence_shipment', 'evidence', 'shipment_id', 'shipments', 'id', 'RESTRICT'],
-  ['fk_evidence_allocation', 'evidence', 'allocation_id', 'allocations', 'id', 'RESTRICT'],
-  ['fk_evidence_employee', 'evidence', 'employee_user_id', 'users', 'id', 'SET NULL'],
-  ['fk_evidence_voided_by', 'evidence', 'voided_by', 'users', 'id', 'SET NULL'],
-  ['fk_sigreq_office', 'signature_requests', 'office_id', 'offices', 'id', 'CASCADE'],
-  ['fk_sigreq_shipment', 'signature_requests', 'shipment_id', 'shipments', 'id', 'CASCADE'],
-  ['fk_sigreq_allocation', 'signature_requests', 'allocation_id', 'allocations', 'id', 'SET NULL'],
-  ['fk_sigreq_creator', 'signature_requests', 'created_by', 'users', 'id', 'SET NULL']
+  ['fk_traveler_ratings_shipment', 'traveler_ratings', 'shipment_id', 'shipments', 'id', 'SET NULL']
 ].map(([name, table, col, refTable, refCol, onDelete]) =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
 )
@@ -443,12 +376,15 @@ const FKS = [
 let schemaReady = false
 let initPromise = null
 // إصدار مخطط قاعدة البيانات — ارفعه عند إضافة/تغيير جداول أو أعمدة أو فهارس أو قيود ليعاد تشغيل الترحيل تلقائيًا
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
+// انتقال آمن (إزالة نظام التوقيع): الإصدار 3 مقبول مؤقتًا حتى لا يشغّل أي من النسختين القديمة/الجديدة DDL أثناء نشر الإزالة.
+// الترقية الفعلية 3→4 (حذف الجدولين القديمين) تُنفَّذ عبر سكربت القطع أثناء الصيانة بعد التأكد من عدم بقاء أي نسخة قديمة.
+const ACCEPTED_SCHEMA_VERSIONS = [SCHEMA_VERSION, 3]
 async function runInit() {
   // مسار سريع: إن كان الإصدار الحالي مُسجَّلًا (ومعظم البدء البارد على Vercel) نتجاوز إعادة تشغيل DDL لتسريع الاستجابة
   try {
     const r = await pool.query('SELECT schema_version FROM app_settings WHERE id=1')
-    if (r.rows[0] && Number(r.rows[0].schema_version) === SCHEMA_VERSION) {
+    if (r.rows[0] && ACCEPTED_SCHEMA_VERSIONS.includes(Number(r.rows[0].schema_version))) {
       schemaReady = true
       return
     }
@@ -489,7 +425,7 @@ export async function audit(user, action, entity, entityId, details) {
   } catch {}
 }
 
-// تنفيذ مجموعة عمليات داخل معاملة واحدة (BEGIN/COMMIT/ROLLBACK) — تُستخدم لربط الإثبات بعملية التسليم ذريًا
+// تنفيذ مجموعة عمليات داخل معاملة واحدة (BEGIN/COMMIT/ROLLBACK) — تُستخدم لحذف الشحنة/الحصة ذريًا
 // ملاحظة: pool بحد أقصى اتصال واحد؛ لا تستدعِ db.prepare/audit داخل fn (استخدم tx.q)، ونفّذ التدقيق بعد الالتزام.
 export async function withTx(fn) {
   await initDb()

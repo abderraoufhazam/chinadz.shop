@@ -87,8 +87,7 @@ async function dumpData(tables) {
 }
 
 // ===== 3) جلب ملفات Storage (مع pagination + استكشاف المجلدات المتداخلة) =====
-// ملاحظة أمنية: توقيعات الإثباتات تُحفظ في private/signatures/<office_id>/<uuid>.png (مجلدات متداخلة)،
-// ولوجو/هوية المكاتب في photos/branding/؛ لذلك يجب السرد العودي وإلا فُقدت من النسخة الاحتياطية.
+// بعض الملفات تُحفظ في مجلدات متداخلة (مثل شعارات/هوية المكاتب)؛ لذلك يجب السرد العودي وإلا فُقدت من النسخة الاحتياطية.
 async function listObjects(bucket, prefix = '', depth = 0) {
   const out = []
   if (depth > 8) return out

@@ -15,8 +15,6 @@ import warehouseRouter from './routes/warehouse.js'
 import travelerRouter from './routes/traveler.js'
 import brandingRouter from './routes/branding.js'
 import publicRouter from './routes/public.js'
-import evidenceRouter from './routes/evidence.js'
-import signRouter from './routes/sign.js'
 import { attachOfficeHost } from './office-host.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -57,7 +55,7 @@ app.use('/api', (req, res, next) => {
   if (oh.kind === 'main') return next()
   if (!oh.office) return res.status(404).json({ error: 'هذا النطاق الفرعي غير مسجل', subdomain: oh.slug || null })
   const p = String(req.originalUrl || '').split('?')[0].replace(/^\/api/, '')
-  const allowed = p === '/health' || p === '/public/office' || p === '/tracking' || p.startsWith('/tracking/') || p === '/sign' || p.startsWith('/sign/')
+  const allowed = p === '/health' || p === '/public/office' || p === '/tracking' || p.startsWith('/tracking/')
   if (!allowed) {
     return res.status(403).json({
       error: 'هذا المسار غير متاح على النطاق الفرعي — استخدم الموقع الرئيسي www.chinadz.shop',
@@ -73,8 +71,6 @@ app.use('/api/directory', directoryRouter)
 app.use('/api/shipments', shipmentsRouter)
 app.use('/api/tracking', trackingRouter)
 app.use('/api/public', publicRouter)
-app.use('/api/evidence', evidenceRouter)
-app.use('/api/sign', signRouter)
 app.use('/api/subscriptions', subscriptionsRouter)
 app.use('/api/cron', cronRouter)
 app.use('/api/stats', statsRouter)

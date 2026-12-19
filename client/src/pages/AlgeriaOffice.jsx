@@ -6,7 +6,6 @@ import ShipmentTable from '../components/ShipmentTable'
 import ShipmentTracking from '../components/ShipmentTracking'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
-import SignatureModal from '../components/SignatureModal'
 import { usePrices } from '../PriceContext'
 
 export default function AlgeriaOffice() {
@@ -23,7 +22,6 @@ export default function AlgeriaOffice() {
   const [damageFor, setDamageFor] = useState(null)
   const [damagedPieces, setDamagedPieces] = useState('')
   const [allocInvoice, setAllocInvoice] = useState(null)
-  const [sigFor, setSigFor] = useState(null)
 
   const openTravelerInvoice = (s) => {
     const allocs = s.allocations || []
@@ -47,26 +45,9 @@ export default function AlgeriaOffice() {
     }
   }, [])
 
-  // استلام الشحنة من المسافر: يتطلب توقيع المسافر — لا يكتمل الاستلام قبل حفظه
-  const openConfirmArrival = (s) => {
-    setErr(''); setOk('')
-    const tname = s.traveler_name || (s.allocations || [])[0]?.traveler_name || ''
-    setSigFor({ shipment: s, operation: 'traveler_to_algeria', defaultName: tname })
-  }
-  // التسليم النهائي للزبون: يتطلب توقيع الزبون أو من ينوب عنه
-  const openDeliver = (s) => {
-    setErr(''); setOk('')
-    setSigFor({ shipment: s, operation: 'algeria_to_customer', defaultName: s.client_name || '' })
-  }
-  const onSigned = (res) => {
-    const op = sigFor?.operation
-    setSigFor(null)
-    setOk(op === 'traveler_to_algeria'
-      ? 'تم استلام الشحنة في مكتب الجزائر مع إثبات توقيع المسافر ✓'
-      : 'تم تسليم الشحنة للزبون مع إثبات التوقيع ✓')
-    load()
-  }
+  const confirmArrival = (id) => { setErr(''); api.post(`/shipments/${id}/confirm-arrival`).then(() => { setOk('تم تأكيد التسليم'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }
   const payTraveler = (id) => { setErr(''); api.post(`/shipments/${id}/pay-traveler`).then(() => { setOk('تم دفع أجرة المسافر'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }
+  const deliver = (id) => { setErr(''); api.post(`/shipments/${id}/deliver`).then(() => { setOk('تم التسليم وتحصيل المبلغ'); load() }).catch((e) => setErr(e.response?.data?.error || 'خطأ')) }
   const submitDamage = async (e) => {
     e.preventDefault(); setErr(''); setOk('')
     try { await api.post(`/shipments/${damageFor.id}/damage`, { damaged_pieces: Number(damagedPieces) }); setOk('تم تسجيل التعويض'); setDamageFor(null); setDamagedPieces(''); load() }
@@ -92,9 +73,9 @@ export default function AlgeriaOffice() {
 
   const codeActions = (s) => (
     <div className="code-actions" onClick={(e) => e.stopPropagation()}>
-      {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => openConfirmArrival(s)}>📥 تم توصيل</button>}
+      {(s.status === 'assigned' || s.status === 'in_transit') && <button className="btn sm primary" onClick={() => confirmArrival(s.id)}>📥 تم توصيل</button>}
       {(s.status === 'arrived' || s.status === 'delivered') && <button className="btn sm" onClick={() => openTravelerInvoice(s)}>🧾 فاتورة المسافر</button>}
-      {s.status === 'arrived' && <button className="btn sm green" onClick={() => openDeliver(s)}>✅ تسليم للزبون</button>}
+      {s.status === 'arrived' && <button className="btn sm green" onClick={() => deliver(s.id)}>✅ تسليم للزبون</button>}
       {s.status === 'arrived' && s.traveler_total > 0 && !s.paid_traveler && <button className="btn sm" onClick={() => payTraveler(s.id)}>💵 دفع أجرة المسافر</button>}
     </div>
   )
@@ -142,7 +123,7 @@ export default function AlgeriaOffice() {
                 <button className="step" onClick={() => setTab('arriving')}>
                   <span className="step-num">2</span>
                   <span className="step-title">أكّد الاستلام</span>
-                  <span className="step-desc">عند وصول المسافر اضغط «تم توصيل» ووقّع المسافر على هاتفك أو عبر QR لإكمال الاستلام.</span>
+                  <span className="step-desc">عند وصول المسافر اضغط «تم التوصيل» من قائمة ⋮.</span>
                 </button>
                 <button className="step" onClick={() => setTab('arriving')}>
                   <span className="step-num">3</span>
@@ -152,7 +133,7 @@ export default function AlgeriaOffice() {
                 <button className="step" onClick={() => setTab('done')}>
                   <span className="step-num">4</span>
                   <span className="step-title">سلّم للزبون</span>
-                  <span className="step-desc">«تسليم للزبون» يتطلب توقيع الزبون (أو من ينوب عنه) ثم يكمل العمل وينقله إلى الأرشيف.</span>
+                  <span className="step-desc">«تسليم للزبون» يكمل العمل وينقله إلى الأرشيف.</span>
                 </button>
               </div>
               <h2 className="section-title">🕒 أحدث الشحنات القادمة</h2>
@@ -220,15 +201,6 @@ export default function AlgeriaOffice() {
           onTrack={() => { setTrackFor(detailsFor); setDetailsFor(null) }}
           onInvoice={(type) => { setInvoiceFor({ s: detailsFor, type }); setDetailsFor(null) }}
           onAllocStatus={(aid, status) => { api.post(`/shipments/${detailsFor.id}/allocations/${aid}/status`, { status }).then(() => { load(); setDetailsFor(null) }).catch(() => {}) }}
-        />
-      )}
-      {sigFor && (
-        <SignatureModal
-          shipment={sigFor.shipment}
-          operation={sigFor.operation}
-          defaultName={sigFor.defaultName}
-          onClose={() => setSigFor(null)}
-          onSuccess={onSigned}
         />
       )}
     </>

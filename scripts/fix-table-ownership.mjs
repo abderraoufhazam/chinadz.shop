@@ -21,9 +21,8 @@ if (!need.length) console.log('جميع الجداول مملوكة بالفعل
 const check = (await db.query("SELECT tablename, tableowner FROM pg_tables WHERE schemaname='public' AND tableowner <> $1", [APP_ROLE])).rows
 console.log('جداول ما زالت بغير ملكية التطبيق:', check.length)
 const priv = (await db.query(`SELECT
-  has_table_privilege($1,'evidence','SELECT,INSERT,UPDATE,DELETE') AS ev_dml,
-  has_table_privilege($1,'signature_requests','SELECT,INSERT,UPDATE,DELETE') AS req_dml,
   has_schema_privilege($1,'public','CREATE') AS can_create,
-  has_table_privilege($1,'shipments','SELECT,INSERT,UPDATE,DELETE') AS ship_dml`, [APP_ROLE])).rows[0]
+  has_table_privilege($1,'shipments','SELECT,INSERT,UPDATE,DELETE') AS ship_dml,
+  has_table_privilege($1,'offices','SELECT,INSERT,UPDATE,DELETE') AS office_dml`, [APP_ROLE])).rows[0]
 console.log('صلاحيات دور التطبيق:', JSON.stringify(priv))
 await db.end()

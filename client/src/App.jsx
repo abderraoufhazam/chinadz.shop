@@ -13,7 +13,6 @@ import Warehouse from './pages/Warehouse'
 import Branding from './pages/Branding'
 import ExpiredPage from './components/ExpiredPage'
 import SubdomainApp from './pages/SubdomainApp'
-import SignPage from './pages/SignPage'
 
 const ROOT_DOMAIN = 'chinadz.shop'
 
@@ -46,16 +45,6 @@ function ChinaGate() {
 }
 
 export default function App() {
-  // صفحة التوقيع العامة عبر QR: تعمل على النطاق الرئيسي وأي نطاق فرعي، بلا تسجيل دخول
-  const path = String(window.location.pathname || '')
-  if (path === '/sign' || path.startsWith('/sign/')) {
-    return (
-      <Routes>
-        <Route path="/sign/:token" element={<SignPage />} />
-        <Route path="*" element={<SignPage />} />
-      </Routes>
-    )
-  }
   const oh = detectOfficeHost()
   // على نطاق فرعي لمكتب: صفحة تتبع عامة فقط بهوية المكتب — لا لوحات ولا تسجيل دخول
   if (oh.type === 'subdomain') return <SubdomainApp slug={oh.slug} />
@@ -70,7 +59,6 @@ function MainApp() {
       <Route path="/login" element={user ? <Navigate to={homeOf(user)} replace /> : <Login />} />
       <Route path="/track" element={<Track />} />
       <Route path="/track/:code" element={<Track />} />
-      <Route path="/sign/:token" element={<SignPage />} />
       <Route element={<Layout />}>
         <Route path="/china" element={<ChinaGate />} />
         <Route path="/algeria" element={<AlgeriaOffice />} />
