@@ -351,6 +351,7 @@ const SCHEMA = [
 
 const MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_china TEXT',
+  'ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS schema_version INTEGER',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_algeria TEXT',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS wilaya TEXT',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS commune TEXT',
@@ -428,11 +429,27 @@ const FKS = [
 )
 
 let schemaReady = false
+// إصدار مخطط قاعدة البيانات — ارفعه عند إضافة/تغيير جداول أو أعمدة أو فهارس ليعاد تشغيل الترحيل تلقائيًا
+const SCHEMA_VERSION = 2
 export async function initDb() {
   if (schemaReady) return
+  // مسار سريع: إن كان الإصدار الحالي مُسجَّلًا (ومعظم البدء البارد على Vercel) نتجاوز إعادة تشغيل DDL لتسريع الاستجابة
+  try {
+    const r = await pool.query('SELECT schema_version FROM app_settings WHERE id=1')
+    if (r.rows[0] && Number(r.rows[0].schema_version) === SCHEMA_VERSION) {
+      schemaReady = true
+      return
+    }
+  } catch {}
   for (const stmt of SCHEMA) await pool.query(stmt)
   for (const stmt of MIGRATIONS) await pool.query(stmt)
   for (const stmt of FKS) await pool.query(stmt)
+  try {
+    await pool.query(
+      'INSERT INTO app_settings (id, schema_version) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET schema_version = EXCLUDED.schema_version',
+      [SCHEMA_VERSION]
+    )
+  } catch {}
   schemaReady = true
 }
 
