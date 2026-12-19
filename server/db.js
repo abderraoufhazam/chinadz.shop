@@ -296,7 +296,57 @@ const SCHEMA = [
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(office_id, shipment_id, traveler_user_id)
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_traveler_ratings_user ON traveler_ratings(traveler_user_id)`
+  `CREATE INDEX IF NOT EXISTS idx_traveler_ratings_user ON traveler_ratings(traveler_user_id)`,
+  // ===== التوقيع الإلكتروني وإثبات الاستلام =====
+  `CREATE TABLE IF NOT EXISTS evidence (
+    id TEXT PRIMARY KEY,
+    office_id TEXT NOT NULL,
+    shipment_id TEXT NOT NULL,
+    allocation_id TEXT,
+    operation TEXT NOT NULL,
+    signer_name TEXT NOT NULL,
+    signer_role TEXT,
+    signer_type TEXT NOT NULL,
+    signer_phone TEXT,
+    on_behalf_of TEXT,
+    method TEXT NOT NULL,
+    signature_key TEXT NOT NULL,
+    signature_sha256 TEXT,
+    employee_user_id TEXT,
+    employee_name TEXT,
+    employee_role TEXT,
+    signature_request_id TEXT,
+    signed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    voided_at TIMESTAMPTZ,
+    void_reason TEXT,
+    voided_by TEXT,
+    voided_by_name TEXT
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_shipment_op ON evidence (shipment_id, operation) WHERE allocation_id IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_alloc_op ON evidence (allocation_id, operation) WHERE allocation_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_evidence_shipment ON evidence(shipment_id)`,
+  `CREATE TABLE IF NOT EXISTS signature_requests (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT UNIQUE NOT NULL,
+    office_id TEXT NOT NULL,
+    shipment_id TEXT NOT NULL,
+    allocation_id TEXT,
+    operation TEXT NOT NULL,
+    payload JSONB,
+    signer_prefill_name TEXT,
+    signer_type_hint TEXT,
+    created_by TEXT,
+    created_by_name TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    used_evidence_id TEXT,
+    cancelled_at TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'pending'
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_signature_requests_shipment ON signature_requests(shipment_id, operation)`,
+  `CREATE INDEX IF NOT EXISTS idx_signature_requests_pending ON signature_requests(shipment_id) WHERE used_at IS NULL AND cancelled_at IS NULL`
 ]
 
 const MIGRATIONS = [
@@ -363,7 +413,16 @@ const FKS = [
   ['fk_warehouse_unregistered_office', 'warehouse_unregistered', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_traveler_ratings_office', 'traveler_ratings', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_traveler_ratings_user', 'traveler_ratings', 'traveler_user_id', 'users', 'id', 'SET NULL'],
-  ['fk_traveler_ratings_shipment', 'traveler_ratings', 'shipment_id', 'shipments', 'id', 'SET NULL']
+  ['fk_traveler_ratings_shipment', 'traveler_ratings', 'shipment_id', 'shipments', 'id', 'SET NULL'],
+  ['fk_evidence_office', 'evidence', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_evidence_shipment', 'evidence', 'shipment_id', 'shipments', 'id', 'CASCADE'],
+  ['fk_evidence_allocation', 'evidence', 'allocation_id', 'allocations', 'id', 'SET NULL'],
+  ['fk_evidence_employee', 'evidence', 'employee_user_id', 'users', 'id', 'SET NULL'],
+  ['fk_evidence_voided_by', 'evidence', 'voided_by', 'users', 'id', 'SET NULL'],
+  ['fk_sigreq_office', 'signature_requests', 'office_id', 'offices', 'id', 'CASCADE'],
+  ['fk_sigreq_shipment', 'signature_requests', 'shipment_id', 'shipments', 'id', 'CASCADE'],
+  ['fk_sigreq_allocation', 'signature_requests', 'allocation_id', 'allocations', 'id', 'SET NULL'],
+  ['fk_sigreq_creator', 'signature_requests', 'created_by', 'users', 'id', 'SET NULL']
 ].map(([name, table, col, refTable, refCol, onDelete]) =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='${name}') THEN ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${refTable}(${refCol}) ON DELETE ${onDelete}; END IF; END $$;`
 )
@@ -393,4 +452,23 @@ export async function audit(user, action, entity, entityId, details) {
     await db.prepare('INSERT INTO audit_log (user_id, office_id, action, entity, entity_id, details) VALUES (?,?,?,?,?,?)')
       .run(user?.id || null, user?.office_id || null, action, entity, entityId || null, details ? JSON.stringify(details) : null)
   } catch {}
+}
+
+// تنفيذ مجموعة عمليات داخل معاملة واحدة (BEGIN/COMMIT/ROLLBACK) — تُستخدم لربط الإثبات بعملية التسليم ذريًا
+// ملاحظة: pool بحد أقصى اتصال واحد؛ لا تستدعِ db.prepare/audit داخل fn (استخدم tx.q)، ونفّذ التدقيق بعد الالتزام.
+export async function withTx(fn) {
+  await initDb()
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const q = (sql, params = []) => client.query(pgSql(sql), params)
+    const out = await fn({ q, raw: client })
+    await client.query('COMMIT')
+    return out
+  } catch (e) {
+    try { await client.query('ROLLBACK') } catch {}
+    throw e
+  } finally {
+    client.release()
+  }
 }

@@ -10,6 +10,7 @@ import WilayaCommune from '../components/WilayaCommune'
 import Invoice from '../components/Invoice'
 import ShipmentDetails from '../components/ShipmentDetails'
 import Allocations from '../components/Allocations'
+import SignatureModal from '../components/SignatureModal'
 import SubscriptionInfo from '../components/SubscriptionInfo'
 import { buildSummaryHtml, buildBackupJson, downloadFile } from '../report'
 
@@ -39,6 +40,7 @@ export default function ChinaOffice() {
   const [aoEditForm, setAoEditForm] = useState({ name: '', password: '' })
   const [goodsEdit, setGoodsEdit] = useState(null)
   const [allocFor, setAllocFor] = useState(null)
+  const [sigFor, setSigFor] = useState(null)
   const [goodsFilter, setGoodsFilter] = useState('all')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -138,12 +140,28 @@ export default function ChinaOffice() {
     } catch (e2) { setTravelerPreview(null); setErr(e2.response?.data?.error || 'الكود غير موجود') }
   }
 
-  const submitDeliver = async (e) => {
+  // تسليم السلعة للمسافر: لا يكتمل إلا بعد توقيع المسافر (هاتف الموظف أو QR)
+  const submitDeliver = (e) => {
     e.preventDefault(); setErr(''); setOk('')
-    try {
-      const r = await api.post(`/shipments/${deliverFor.id}/deliver-goods`, { ...deliver, traveler_rate: Number(deliver.traveler_rate) || 0 })
-      setResult(r.data.shipment); setDeliverFor(null); setDeliver(EMPTY_DELIVER); load()
-    } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+    const t = travelers.find((x) => x.id === deliver.traveler_id)
+    setSigFor({
+      shipment: deliverFor,
+      operation: 'china_to_traveler',
+      payload: {
+        kind: 'direct',
+        traveler_id: deliver.traveler_id,
+        traveler_mode: deliver.traveler_mode,
+        traveler_rate: Number(deliver.traveler_rate) || 0,
+        algeria_office_user_id: deliver.algeria_office_user_id || null
+      },
+      defaultName: t?.name || ''
+    })
+  }
+  const onDeliverSigned = (res) => {
+    setSigFor(null); setDeliverFor(null); setDeliver(EMPTY_DELIVER)
+    if (res?.shipment) setResult(res.shipment)
+    setOk('تم حفظ توقيع المسافر وإكمال تسليم الشحنة')
+    load()
   }
 
   const submitAo = async (e) => {
@@ -223,7 +241,7 @@ export default function ChinaOffice() {
 
   const codeActions = (s) => (
     <div className="code-actions" onClick={(e) => e.stopPropagation()}>
-      {(Number(s.pieces) || 0) > 0 && <button className="btn sm green" onClick={() => setAllocFor(s)}>👥 توزيع</button>}
+      {!['delivered', 'arrived', 'seized', 'damaged', 'lost'].includes(s.status) && (Number(s.pieces) || 0) > 0 && <button className="btn sm green" onClick={() => setAllocFor(s)}>👥 توزيع</button>}
       {s.status === 'received_china' && <button className="btn sm primary" onClick={() => openDeliver(s)}>✈ توصيل السلعة</button>}
     </div>
   )
@@ -621,9 +639,10 @@ export default function ChinaOffice() {
               <Field label="السعر المتفق عليه (دج)"><input className="input" type="number" value={deliver.traveler_rate} onChange={(e) => setDeliver({ ...deliver, traveler_rate: e.target.value })} required /></Field>
             </div>
             <div className="small muted mb">ستظهر السلعة تلقائيًا في حساب المسافر (إن كان مربوطًا بكوده).</div>
+            <div className="sig-required-note">🔏 يتطلب إتمام التسليم توقيع المسافر (على هاتفك مباشرة أو عبر QR Code) — لن تكتمل العملية قبل حفظ التوقيع.</div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setDeliverFor(null)}>إلغاء</button>
-              <button className="btn primary">تأكيد التوصيل</button>
+              <button className="btn primary">✍️ متابعة إلى التوقيع</button>
             </div>
           </form>
         </Modal>
@@ -675,6 +694,16 @@ export default function ChinaOffice() {
       )}
       {allocFor && (
         <Allocations shipment={allocFor} travelers={travelers} algeriaOffices={algeriaOffices} onClose={() => setAllocFor(null)} onSaved={load} />
+      )}
+      {sigFor && (
+        <SignatureModal
+          shipment={sigFor.shipment}
+          operation={sigFor.operation}
+          payload={sigFor.payload}
+          defaultName={sigFor.defaultName}
+          onClose={() => setSigFor(null)}
+          onSuccess={onDeliverSigned}
+        />
       )}
     </>
   )

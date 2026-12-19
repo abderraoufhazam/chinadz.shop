@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import api from '../api'
 import { ErrorBox, Field, Modal, fmt } from './ui'
+import SignatureModal from './SignatureModal'
 
 export default function Allocations({ shipment, travelers, algeriaOffices = [], onClose, onSaved }) {
   const [list, setList] = useState(shipment.allocations || [])
@@ -9,6 +10,7 @@ export default function Allocations({ shipment, travelers, algeriaOffices = [], 
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [lastCode, setLastCode] = useState('')
+  const [sigFor, setSigFor] = useState(null)
 
   const total = Number(shipment.pieces) || 0
   const allocated = list.reduce((s, a) => s + (Number(a.pieces) || 0), 0)
@@ -31,15 +33,38 @@ export default function Allocations({ shipment, travelers, algeriaOffices = [], 
         setList(list.map((a) => (a.id === editId ? { ...a, ...r.data.allocation } : a)))
         setMsg('تم حفظ التعديل')
         setLastCode('')
+        reset()
+        if (onSaved) onSaved()
       } else {
-        const r = await api.post(`/shipments/${shipment.id}/allocations`, payload)
-        setList([...list, r.data.allocation])
-        setMsg(`تمت إضافة الحصة — الكود: ${r.data.allocation.code} (أعطه للمسافر)`)
-        setLastCode(r.data.allocation.code)
+        // الحصة الجديدة = تسليم جزء من الشحنة للمسافر: يجب توقيع المسافر أولًا
+        if (!form.traveler_id) return setErr('اختر مسافرًا')
+        if (!(p > 0)) return setErr('أدخل عدد القطع')
+        if (p > remaining) return setErr(`المتبقي فقط ${remaining} قطعة`)
+        const t = travelers.find((x) => x.id === form.traveler_id)
+        setSigFor({ payload, defaultName: t?.name || '' })
       }
-      reset()
-      if (onSaved) onSaved()
     } catch (e2) { setErr(e2.response?.data?.error || 'خطأ') }
+  }
+
+  // نجاح توقيع المسافر: الحصة أُنشئت على الخادم مع الإثبات
+  const onAllocSigned = (res) => {
+    setSigFor(null)
+    let alloc = res?.allocation || null
+    if (!alloc && res?.shipment) {
+      const evAllocId = res.evidence?.allocation_id
+      const shipAllocs = res.shipment.allocations || []
+      alloc = shipAllocs.find((a) => a.id === evAllocId) || shipAllocs.find((a) => !list.some((x) => x.id === a.id)) || shipAllocs[shipAllocs.length - 1] || null
+    }
+    if (alloc) {
+      setList((prev) => (prev.some((a) => a.id === alloc.id) ? prev : [...prev, alloc]))
+      setMsg(`تمت إضافة الحصة بعد توقيع المسافر — الكود: ${alloc.code} (أعطه للمسافر)`)
+      setLastCode(alloc.code || '')
+    } else {
+      setMsg('تم حفظ توقيع المسافر وإضافة الحصة')
+      setLastCode('')
+    }
+    reset()
+    if (onSaved) onSaved()
   }
 
   const remove = async (id) => {
@@ -118,11 +143,22 @@ export default function Allocations({ shipment, travelers, algeriaOffices = [], 
           <Field label={form.mode === 'per_kg' ? 'سعر الكيلوغرام (دج)' : 'سعر القطعة (دج)'}><input className="input" type="number" value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} required /></Field>
         </div>
         {preview > 0 && <div className="small muted mb">إجمالي هذه الحصة: <b>{fmt(preview)}</b> • سعر القطعة الواحدة: <b>{fmt(form.mode === 'per_piece' ? rate : rate * wpp)}</b></div>}
+        {!editId && <div className="sig-required-note">🔏 إضافة حصة جديدة تتطلب توقيع المسافر على استلام حصته (هاتف الموظف أو QR Code) — لا تُنشأ الحصة قبل حفظ التوقيع.</div>}
         <div className="modal-actions">
           {editId && <button type="button" className="btn" onClick={reset}>إلغاء التعديل</button>}
-          <button className="btn primary">{editId ? 'حفظ التعديل' : '+ إضافة الحصة'}</button>
+          <button className="btn primary">{editId ? 'حفظ التعديل' : '✍️ متابعة إلى توقيع المسافر وإضافة الحصة'}</button>
         </div>
       </form>
+      {sigFor && (
+        <SignatureModal
+          shipment={shipment}
+          operation="china_to_traveler"
+          payload={sigFor.payload}
+          defaultName={sigFor.defaultName}
+          onClose={() => setSigFor(null)}
+          onSuccess={onAllocSigned}
+        />
+      )}
     </Modal>
   )
 }

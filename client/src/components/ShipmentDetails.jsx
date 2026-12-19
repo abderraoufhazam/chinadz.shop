@@ -4,6 +4,17 @@ import { Badge, Modal, fmt, fmtDate, statusColor, imgSrc } from './ui'
 import { usePrices } from '../PriceContext'
 import StageTracker from './StageTracker'
 import Invoice from './Invoice'
+import EvidenceModal from './EvidenceModal'
+
+const EVIDENCE_ROWS = [
+  { operation: 'china_to_traveler', title: 'استلام المسافر من مكتب الصين', pending: 'بانتظار توقيع المسافر', icon: '📦' },
+  { operation: 'traveler_to_algeria', title: 'استلام مكتب الجزائر من المسافر', pending: 'بانتظار الاستلام في مكتب الجزائر', icon: '🛬' },
+  { operation: 'algeria_to_customer', title: 'استلام الزبون من مكتب الجزائر', pending: 'بانتظار التسليم', icon: '🏠' }
+]
+const METHOD_LABEL = { device: 'هاتف الموظف', qr: 'QR Code' }
+const fmtShort = (iso) => {
+  try { return new Date(iso).toLocaleString('ar-DZ', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return '' }
+}
 
 function Row({ k, v, ltr, strong }) {
   return (
@@ -42,8 +53,16 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
   const { showPrices } = usePrices()
   const [allocTrack, setAllocTrack] = useState(null)
   const [allocInvoice, setAllocInvoice] = useState(null)
+  const [evidenceView, setEvidenceView] = useState(null)
   const money = (n) => (showPrices ? fmt(n) : '••••')
   const fees = Array.isArray(s.extra_fees) ? s.extra_fees : []
+  const evList = Array.isArray(s.evidence) ? s.evidence : []
+  const legacyMissing = (op) => {
+    if (op === 'china_to_traveler') return ['assigned', 'in_transit', 'arrived', 'delivered'].includes(s.status)
+    if (op === 'traveler_to_algeria') return ['arrived', 'delivered'].includes(s.status)
+    if (op === 'algeria_to_customer') return s.status === 'delivered'
+    return false
+  }
   return (
     <Modal title={`تفاصيل السلعة — ${s.code}`} onClose={onClose} wide>
       <div className="between mb">
@@ -126,6 +145,54 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
         </div>
       )}
 
+      <div className="detail-box mt ev-section">
+        <h3 className="detail-title">سجل إثباتات الاستلام</h3>
+        <div className="ev-list">
+          {EVIDENCE_ROWS.map((row) => {
+            const list = evList.filter((e) => e.operation === row.operation)
+            const completed = list.length > 0
+            const allVoided = completed && list.every((e) => e.voided_at)
+            const legacy = !completed && legacyMissing(row.operation)
+            return (
+              <div key={row.operation} className={`ev-row ${completed ? 'done' : 'pending'}`}>
+                <div className="ev-row-head">
+                  <div className="ev-row-title">
+                    <span className="ev-ico">{row.icon}</span>
+                    <span>{row.title}</span>
+                    {completed && list.length > 1 && <span className="ev-count">{list.length} إثباتات</span>}
+                  </div>
+                  <span className={`ev-badge ${allVoided ? 'void' : completed ? 'ok' : legacy ? 'legacy' : 'wait'}`}>
+                    {allVoided ? 'ملغى/مصحح' : completed ? 'مكتمل' : legacy ? 'لم يُسجَّل (عملية سابقة)' : row.pending}
+                  </span>
+                </div>
+                {completed && (
+                  <div className="ev-items">
+                    {list.map((e) => (
+                      <div key={e.id} className={`ev-item ${e.voided_at ? 'is-void' : ''}`}>
+                        <div className="ev-item-main">
+                          <div className="ev-signer">
+                            <b>{e.signer_name}</b>
+                            {e.signer_role ? <span className="muted small"> · {e.signer_role}</span> : null}
+                            <span className="ev-method">{METHOD_LABEL[e.method] || e.method}</span>
+                          </div>
+                          <div className="small muted">
+                            {fmtShort(e.signed_at)} · {e.employee_name || 'موظف المكتب'}{e.employee_role ? ` (${e.employee_role})` : ''}
+                          </div>
+                          {e.voided_at && <div className="small ev-void">ملغى/مصحح: {e.void_reason || 'بدون سبب'}</div>}
+                        </div>
+                        <button type="button" className="btn sm" onClick={() => setEvidenceView(e.id)}>👁 عرض / 🖨 PDF</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!completed && legacy && <div className="small muted ev-legacy-note">عملية تمت قبل تفعيل نظام التوقيع الإلكتروني — لا يوجد إثبات توقيع محفوظ لها.</div>}
+              </div>
+            )
+          })}
+        </div>
+        <div className="small muted ev-hint">🔏 كل إثبات يُحفظ تلقائيًا عند إكمال العملية (توقيع على هاتف الموظف أو عبر QR) ولا يمكن تعديله أو حذفه من الواجهة.</div>
+      </div>
+
       {Array.isArray(s.photos) && s.photos.length > 0 && (
         <div className="detail-box mt">
           <h3 className="detail-title">صور السلعة</h3>
@@ -135,6 +202,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
 
       {allocTrack && <StageTracker shipment={s} allocation={allocTrack} readOnly onClose={() => setAllocTrack(null)} />}
       {allocInvoice && <Invoice shipment={s} allocation={allocInvoice} type="traveler" onClose={() => setAllocInvoice(null)} />}
+      {evidenceView && <EvidenceModal evidenceId={evidenceView} onClose={() => setEvidenceView(null)} />}
 
       <div className="modal-actions">
         {onInvoice && <button className="btn" onClick={() => onInvoice('client')}>فاتورة الزبون</button>}
