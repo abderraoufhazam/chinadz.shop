@@ -382,7 +382,19 @@ const MIGRATIONS = [
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_welcome TEXT',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS brand_show_contact BOOLEAN DEFAULT false',
   'ALTER TABLE offices ADD COLUMN IF NOT EXISTS subdomain TEXT',
-  'CREATE UNIQUE INDEX IF NOT EXISTS idx_offices_subdomain ON offices (subdomain)'
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_offices_subdomain ON offices (subdomain)',
+  // ===== المراجعة الأمنية (v3): حماية الإثباتات من الحذف التتابعي + أقل صلاحية للأدوار العامة =====
+  // تحويل قيود evidence ← shipments/offices/allocations من CASCADE/SET NULL إلى RESTRICT (يُعاد إنشاؤها في FKS لاحقًا)
+  `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_evidence_office' AND conrelid='evidence'::regclass AND confdeltype <> 'r') THEN ALTER TABLE evidence DROP CONSTRAINT fk_evidence_office; END IF; END $$;`,
+  `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_evidence_shipment' AND conrelid='evidence'::regclass AND confdeltype <> 'r') THEN ALTER TABLE evidence DROP CONSTRAINT fk_evidence_shipment; END IF; END $$;`,
+  `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_evidence_allocation' AND conrelid='evidence'::regclass AND confdeltype <> 'r') THEN ALTER TABLE evidence DROP CONSTRAINT fk_evidence_allocation; END IF; END $$;`,
+  // إلغاء صلاحيات anon/authenticated/service_role عن جدولي الإثباتات (التطبيق يتصل بدور chinadz_app المالك؛ RLS مفعّل بلا سياسات)
+  `DO $$ BEGIN
+     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN REVOKE ALL ON TABLE evidence, signature_requests FROM anon; END IF;
+     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN REVOKE ALL ON TABLE evidence, signature_requests FROM authenticated; END IF;
+     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN REVOKE ALL ON TABLE evidence, signature_requests FROM service_role; END IF;
+     REVOKE ALL ON TABLE evidence, signature_requests FROM PUBLIC;
+   END $$;`
 ]
 
 // ===== المفاتيح الخارجية (سلامة مرجعية) — تُضاف بشكل idempotent =====
@@ -415,9 +427,9 @@ const FKS = [
   ['fk_traveler_ratings_office', 'traveler_ratings', 'office_id', 'offices', 'id', 'CASCADE'],
   ['fk_traveler_ratings_user', 'traveler_ratings', 'traveler_user_id', 'users', 'id', 'SET NULL'],
   ['fk_traveler_ratings_shipment', 'traveler_ratings', 'shipment_id', 'shipments', 'id', 'SET NULL'],
-  ['fk_evidence_office', 'evidence', 'office_id', 'offices', 'id', 'CASCADE'],
-  ['fk_evidence_shipment', 'evidence', 'shipment_id', 'shipments', 'id', 'CASCADE'],
-  ['fk_evidence_allocation', 'evidence', 'allocation_id', 'allocations', 'id', 'SET NULL'],
+  ['fk_evidence_office', 'evidence', 'office_id', 'offices', 'id', 'RESTRICT'],
+  ['fk_evidence_shipment', 'evidence', 'shipment_id', 'shipments', 'id', 'RESTRICT'],
+  ['fk_evidence_allocation', 'evidence', 'allocation_id', 'allocations', 'id', 'RESTRICT'],
   ['fk_evidence_employee', 'evidence', 'employee_user_id', 'users', 'id', 'SET NULL'],
   ['fk_evidence_voided_by', 'evidence', 'voided_by', 'users', 'id', 'SET NULL'],
   ['fk_sigreq_office', 'signature_requests', 'office_id', 'offices', 'id', 'CASCADE'],
@@ -429,10 +441,10 @@ const FKS = [
 )
 
 let schemaReady = false
-// إصدار مخطط قاعدة البيانات — ارفعه عند إضافة/تغيير جداول أو أعمدة أو فهارس ليعاد تشغيل الترحيل تلقائيًا
-const SCHEMA_VERSION = 2
-export async function initDb() {
-  if (schemaReady) return
+let initPromise = null
+// إصدار مخطط قاعدة البيانات — ارفعه عند إضافة/تغيير جداول أو أعمدة أو فهارس أو قيود ليعاد تشغيل الترحيل تلقائيًا
+const SCHEMA_VERSION = 3
+async function runInit() {
   // مسار سريع: إن كان الإصدار الحالي مُسجَّلًا (ومعظم البدء البارد على Vercel) نتجاوز إعادة تشغيل DDL لتسريع الاستجابة
   try {
     const r = await pool.query('SELECT schema_version FROM app_settings WHERE id=1')
@@ -451,6 +463,12 @@ export async function initDb() {
     )
   } catch {}
   schemaReady = true
+}
+export async function initDb() {
+  if (schemaReady) return
+  // توحيد التهيئة: طلبات البدء البارد المتزامنة تنتظر نفس عملية الترحيل بدل تشغيل DDL عدة مرات
+  if (!initPromise) initPromise = runInit().finally(() => { initPromise = null })
+  return initPromise
 }
 
 export const db = {

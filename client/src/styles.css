@@ -1009,3 +1009,6 @@ tr:last-child td { border-bottom: none; }
 
 /* مقاس ورقة الطباعة الافتراضي (A4 عمودية) — يُطبَّق على الفواتير وإثباتات الاستلام */
 @page { size: A4 portrait; margin: 0; }
+
+/* إثبات ملغى/مصحح: لا يظهر كصف مكتمل أخضر — تمييز واضح عن الإثباتات الصالحة */
+.ev-row.voided { border-color: #fde68a; background: #fffbeb; }

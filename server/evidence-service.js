@@ -33,6 +33,8 @@ export const canAlgeriaHandoff = (u) => isOfficeRole(u) && (u.branch === 'algeri
 
 export function canPerformOperation(user, shipment, operation) {
   if (!user || !shipment || !isOfficeRole(user)) return false
+  // موظف/مدير معطّل أو بانتظار الموافقة لا ينفّذ عمليات (مهم لطلبات QR التي أُنشئت قبل تعطيل الحساب)
+  if (user.status && user.status !== 'active') return false
   if (shipment.office_id !== user.office_id) return false
   if (operation === 'china_to_traveler') return isChinaRole(user)
   if (operation === 'traveler_to_algeria' || operation === 'algeria_to_customer') return canAlgeriaHandoff(user)
@@ -88,12 +90,22 @@ async function storeSignature(dataUrl, officeId) {
 }
 
 async function deleteSignature(key) {
-  try {
-    const base = process.env.SUPABASE_URL
-    const svc = process.env.SUPABASE_SERVICE_KEY
-    if (!key || !base || !svc) return
-    await fetch(`${base}/storage/v1/object/private/${key}`, { method: 'DELETE', headers: { Authorization: `Bearer ${svc}` } })
-  } catch {}
+  await deletePrivateObject(key)
+}
+
+// حذف ملف من التخزين الخاص (توقيع أو أي ملف خاص) — محاولتان لتجاوز أخطاء الشبكة العابرة
+export async function deletePrivateObject(key) {
+  if (!key) return
+  const base = process.env.SUPABASE_URL
+  const svc = process.env.SUPABASE_SERVICE_KEY
+  if (!base || !svc) return
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetch(`${base}/storage/v1/object/private/${key}`, { method: 'DELETE', headers: { Authorization: `Bearer ${svc}` } })
+      if (r.ok || r.status === 404) return
+    } catch {}
+    await new Promise((res) => setTimeout(res, 300))
+  }
 }
 
 export async function loadSignatureDataUrl(key) {
@@ -372,7 +384,8 @@ export async function executeHandoff({ staff, shipment, operation, payload = {},
 async function deriveStatusTx(tx, shipmentId) {
   const s = (await tx.q('SELECT * FROM shipments WHERE id=?', [shipmentId])).rows[0]
   if (!s) return
-  if (['delivered', 'seized', 'damaged', 'lost'].includes(s.status)) return
+  // لا تُشتق الحالة بعد وصول الشحنة لمكتب الجزائر أو تسليمها أو تسجيل حالة استثنائية (تمنع ارتداد arrived → in_transit)
+  if (['arrived', 'delivered', 'seized', 'damaged', 'lost'].includes(s.status)) return
   const allocs = (await tx.q('SELECT * FROM allocations WHERE shipment_id=?', [shipmentId])).rows
   if (!allocs.length) return
   const total = Number(s.pieces) || 0
@@ -509,7 +522,7 @@ export async function signByToken(token, body = {}) {
   const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(r.shipment_id)
   if (!s) return { status: 404, error: 'الشحنة غير موجودة' }
   const staff = await db.prepare('SELECT * FROM users WHERE id=?').get(r.created_by)
-  if (!staff) return { status: 409, error: 'تعذر التحقق من الموظف المسؤول — اطلب من الموظف إنشاء رمز جديد' }
+  if (!staff || (staff.status && staff.status !== 'active')) return { status: 409, error: 'تعذر التحقق من الموظف المسؤول — اطلب من الموظف إنشاء رمز جديد' }
   const payload = r.payload && typeof r.payload === 'object' ? r.payload : {}
   const res = await executeHandoff({
     staff,
@@ -590,7 +603,9 @@ export async function voidEvidence(adminUser, id, reason) {
   const ev = await db.prepare('SELECT * FROM evidence WHERE id=?').get(id)
   if (!ev) return { status: 404, error: 'الإثبات غير موجود' }
   if (ev.voided_at) return { status: 409, error: 'الإثبات ملغى/مصحح مسبقًا' }
-  await db.prepare('UPDATE evidence SET voided_at=now(), void_reason=?, voided_by=?, voided_by_name=? WHERE id=?').run(r, adminUser.id, adminUser.name || null, ev.id)
+  // تحديث ذري: يمنع إلغاءين متزامنين من الكتابة فوق سبب/مسؤول الإلغاء الأول
+  const upd = await db.prepare('UPDATE evidence SET voided_at=now(), void_reason=?, voided_by=?, voided_by_name=? WHERE id=? AND voided_at IS NULL').run(r, adminUser.id, adminUser.name || null, ev.id)
+  if (!upd.changes) return { status: 409, error: 'الإثبات ملغى/مصحح مسبقًا' }
   await audit(adminUser, 'evidence.void', 'evidence', ev.id, { reason: r, shipment_id: ev.shipment_id, operation: ev.operation, signer_name: ev.signer_name })
   return { ok: true, evidence_id: ev.id, voided_at: new Date().toISOString() }
 }

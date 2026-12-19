@@ -160,6 +160,20 @@ async function main() {
   console.log('خط الأساس:', JSON.stringify(officeBaseline))
   const health = await api('GET', '/api/health')
   check('الموقع الإنتاجي يعمل (health)', health.status === 200)
+  // فحوص المراجعة الأمنية على الإنتاج (قراءة فقط)
+  const sv = (await q('SELECT schema_version FROM app_settings WHERE id=1')).rows[0]?.schema_version
+  check('إصدار مخطط الإنتاج = 3 (ترحيل الحماية مطبَّق)', Number(sv) === 3, `schema_version=${sv}`)
+  const fk = (await q("SELECT conname, confdeltype FROM pg_constraint WHERE conrelid='evidence'::regclass AND contype='f'")).rows
+  const fkm = Object.fromEntries(fk.map((r) => [r.conname, r.confdeltype]))
+  check('قيود evidence الحمائية RESTRICT مفعّلة على الإنتاج', fkm.fk_evidence_shipment === 'r' && fkm.fk_evidence_office === 'r' && fkm.fk_evidence_allocation === 'r', JSON.stringify(fkm))
+  const pubGrants = (await q("SELECT COUNT(*)::int c FROM information_schema.role_table_grants WHERE table_schema='public' AND table_name IN ('evidence','signature_requests') AND grantee IN ('anon','authenticated','service_role','PUBLIC')")).rows[0].c
+  check('لا صلاحيات لـ anon/authenticated/service_role على جدولي الإثباتات في الإنتاج', pubGrants === 0, `grants=${pubGrants}`)
+  const rlsP = (await q("SELECT COUNT(*)::int c FROM pg_policies WHERE tablename IN ('evidence','signature_requests')")).rows[0].c
+  check('RLS مفعّل بلا سياسات على جدولي الإثباتات في الإنتاج', rlsP === 0)
+  const ownersP = (await q("SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname='public'")).rows.map((r) => r.tableowner)
+  check('جداول الإنتاج مملوكة لدور التطبيق chinadz_app فقط', ownersP.length === 1 && ownersP[0] === 'chinadz_app', ownersP.join(','))
+  const roleP = (await q("SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls FROM pg_roles WHERE rolname='chinadz_app'")).rows[0]
+  check('دور التطبيق chinadz_app بلا صلاحيات عليا في الإنتاج', !roleP.rolsuper && !roleP.rolcreatedb && !roleP.rolcreaterole && !roleP.rolbypassrls, JSON.stringify(roleP))
   // 2) إنشاء مكتب مؤقت + مستخدمين
   const realBrand = (await q("SELECT logo, brand_primary, brand_secondary, phone, brand_address FROM offices WHERE name='مكتب ordiz' LIMIT 1")).rows[0] || {}
   await q('INSERT INTO offices (id, name, status, logo, brand_primary, brand_secondary, phone, brand_address, brand_show_contact) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -261,6 +275,10 @@ async function main() {
   const ev3 = S1c.evidence[2]
   check('توقيع نائب الزبون عبر QR أكمل التسليم النهائي على الإنتاج', S1c.status === 'delivered' && ev3.signer_name === 'أحمد بن علي' && ev3.signer_role === 'أخ' && ev3.on_behalf_of === 'زبون اختبار P9', JSON.stringify({ n: ev3.signer_name, r: ev3.signer_role, b: ev3.on_behalf_of }))
   check('ثلاثة إثباتات مستقلة للشحنة على الإنتاج', S1c.evidence.length === 3 && new Set(S1c.evidence.map((e) => e.id)).size === 3)
+  for (const st of ['in_transit', 'received_china']) {
+    const rr = await api('POST', `/api/shipments/${S1.id}/status`, mgr, { status: st })
+    check(`الإنتاج: منع ارتداد شحنة مسلّمة إلى ${st}`, rr.status === 400 && rr.data?.code === 'INVALID_TRANSITION', `HTTP ${rr.status}`)
+  }
 
   // 7) التوقيع المباشر (هاتف الموظف) عبر API على الإنتاج + محاولات التجاوز
   const cs2 = await api('POST', '/api/shipments', mgr, { client_name: 'زبون اختبار P9', client_phone: '0550000000', description: 'شحنة اختبار P9 — توقيع مباشر', pieces: 1, weight_per_piece: 5, client_mode: 'per_piece', client_rate: 100, original_rate: 120 })

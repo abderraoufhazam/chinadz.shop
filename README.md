@@ -66,6 +66,8 @@ vercel.json           # إعدادات Vercel + الـ Crons
 - PDF الإثبات: ورقة A4 بهوية المكتب تُطبع/تُحفظ PDF من نافذة الطباعة (زر «طباعة / حفظ PDF»).
 - الاختبارات: `node scripts/evidence-test.mjs` (API)، `node scripts/evidence-expiry-test.mjs` (انتهاء QR)، `node scripts/evidence-ui-test.mjs` (متصفح/جوال/PDF)، `node scripts/evidence-prod-test.mjs` (الإنتاج HTTPS).
 - **مهم عند الترحيل المحلي**: تطبيق Vercel يتصل بقاعدة البيانات بدور `chinadz_app`. أي جدول/فهرس جديد يُنشأ محليًا بدور `postgres` يجب نقل ملكيته: `node scripts/fix-table-ownership.mjs` (يُشغَّل بدور postgres بعد الترحيل). تمت إضافة `app_settings.schema_version` لتسريع البدء البارد وتفادي إعادة DDL عند كل طلب.
+- **المراجعة الأمنية (v3، `schema_version=3`)**: قيود `evidence` ← shipments/offices/allocations أصبحت `ON DELETE RESTRICT` (لا يُحذف إثبات بحذف شحنة/مكتب/حصة) وعمليات الحذف عبر API داخل معاملة واحدة؛ منع ارتداد حالات الشحنات الموقّعة عبر `/status` أو تعديل الحصص؛ الإثبات الملغى لا يُستخدم كإثبات صالح (ويظهر بوسم واضح في السجل وPDF)؛ حراسة QR عند تعطيل حساب الموظف؛ إلغاء صلاحيات `anon`/`authenticated`/`service_role` عن جدولي الإثباتات؛ النسخ الاحتياطي يسرد مجلدات Storage المتداخلة (`signatures/` و`branding/`)؛ توحيد `initDb` للطلبات المتزامنة.
+- ملاحظة: `restore.mjs --restore-storage` ما زال غير منفّذ (تحذير فقط)؛ استعادة صور التوقيع من النسخة تتم يدويًا/بأداة لاحقة.
 
 ## الاختبار
 - `node scripts/audit.mjs` — فحص شامل ضد النسخة المنشورة.
@@ -73,4 +75,6 @@ vercel.json           # إعدادات Vercel + الـ Crons
 - `node scripts/evidence-test.mjs` — اختبارات API للتوقيع والإثباتات (153 فحصًا).
 - `node scripts/evidence-expiry-test.mjs` — اختبار انتهاء صلاحية QR فعليًا.
 - `node scripts/evidence-ui-test.mjs` — اختبار الواجهة (متصفح سطح مكتب + جوال + توقيع بالإصبع + PDF).
+- `node scripts/evidence-security-test.mjs` — اختبار المراجعة الأمنية (حماية الحذف RESTRICT، مسارات الحالة، الإلغاء، QR تزامن/معدل/هاش، تعويض الرفع، النسخ الاحتياطي المتداخل، صلاحيات DB).
+- `node scripts/evidence-void-ui-test.mjs` — اختبار واجهة الإثبات الملغى (لقطات السجل وورقة PDF).
 - `node scripts/evidence-prod-test.mjs` — اختبار الإنتاج الحي عبر HTTPS مع تنظيف كامل.

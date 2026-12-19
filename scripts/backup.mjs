@@ -86,20 +86,32 @@ async function dumpData(tables) {
   return data
 }
 
-// ===== 3) جلب ملفات Storage (مع pagination) =====
-async function listObjects(bucket) {
+// ===== 3) جلب ملفات Storage (مع pagination + استكشاف المجلدات المتداخلة) =====
+// ملاحظة أمنية: توقيعات الإثباتات تُحفظ في private/signatures/<office_id>/<uuid>.png (مجلدات متداخلة)،
+// ولوجو/هوية المكاتب في photos/branding/؛ لذلك يجب السرد العودي وإلا فُقدت من النسخة الاحتياطية.
+async function listObjects(bucket, prefix = '', depth = 0) {
   const out = []
+  if (depth > 8) return out
   let offset = 0, limit = 1000
   while (true) {
     const r = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${bucket}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prefix: '', limit, offset, sortBy: { column: 'name', order: 'asc' } })
+      body: JSON.stringify({ prefix, limit, offset, sortBy: { column: 'name', order: 'asc' } })
     })
     if (!r.ok) throw new Error(`فشل سرد ${bucket}: ${r.status}`)
     const arr = await r.json()
     if (!Array.isArray(arr) || arr.length === 0) break
-    for (const o of arr) out.push({ name: o.name, metadata: o.metadata || null })
+    for (const o of arr) {
+      if (!o || !o.name) continue
+      const full = prefix + o.name
+      if (!o.id) {
+        // مجلد (Supabase Storage يعيد id=null للمجلدات)
+        out.push(...await listObjects(bucket, full + '/', depth + 1))
+      } else {
+        out.push({ name: full, metadata: o.metadata || null })
+      }
+    }
     if (arr.length < limit) break
     offset += limit
   }

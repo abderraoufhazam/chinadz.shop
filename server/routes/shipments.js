@@ -1,9 +1,9 @@
 import { Router } from 'express'
-import { db, audit } from '../db.js'
+import { db, audit, withTx } from '../db.js'
 import { requireAuth } from '../auth.js'
 import { requireActiveSubscription } from '../subscription.js'
 import { makeCode, round2, saveImage, uid, simpleStatusLabel, STAGE_ORDER, STAGE_LABELS } from '../util.js'
-import { executeHandoff, evidenceSummariesFor, canAlgeriaHandoff } from '../evidence-service.js'
+import { executeHandoff, evidenceSummariesFor, canAlgeriaHandoff, deletePrivateObject } from '../evidence-service.js'
 
 const router = Router()
 router.use(requireAuth, requireActiveSubscription)
@@ -396,7 +396,10 @@ router.post('/:id/handover', async (req, res) => {
     traveler_neighborhood: b.traveler_neighborhood, traveler_departure_date: b.traveler_departure_date, traveler_mode: b.traveler_mode, traveler_rate: b.traveler_rate
   }
   const r = await executeHandoff({ staff: req.user, shipment: s, operation: 'china_to_traveler', payload, body: b, method: 'device' })
-  if (r.error) return res.status(r.status || 400).json({ error: r.error })
+  if (r.error) {
+    if (passportPhoto) await deletePrivateObject(passportPhoto)
+    return res.status(r.status || 400).json({ error: r.error })
+  }
   res.json({ shipment: await shipmentFor(req.user, await db.prepare('SELECT * FROM shipments WHERE id=?').get(s.id)), evidence_id: r.evidenceId })
 })
 
@@ -413,11 +416,24 @@ router.post('/:id/status', async (req, res) => {
       code: 'SIGNATURE_REQUIRED'
     })
   }
-  // لا يمكن نقل شحنة لم تُسلَّم للمسافر إلى «في الطريق» دون إثبات توقيع الاستلام
-  if (st === 'in_transit' && s.status === 'received_china') {
-    const evCount = (await db.prepare('SELECT COUNT(*)::int c FROM evidence WHERE shipment_id=?').get(s.id)).c
-    if (!evCount) {
+  // مراجعة أمنية: منع ارتداد الحالة بعد الإثباتات/الاستلام/التسليم
+  const evCount = (await db.prepare('SELECT COUNT(*)::int c FROM evidence WHERE shipment_id=?').get(s.id)).c
+  if (st === 'received_china') {
+    if (evCount > 0 || ['arrived', 'delivered'].includes(s.status)) {
+      return res.status(400).json({ error: 'لا يمكن إرجاع الشحنة إلى «مستلمة في مكتب الصين» بعد وجود إثباتات استلام أو بعد استلامها/تسليمها', code: 'INVALID_TRANSITION' })
+    }
+  }
+  if (st === 'in_transit') {
+    if (['arrived', 'delivered', 'seized', 'damaged', 'lost'].includes(s.status)) {
+      return res.status(400).json({ error: 'لا يمكن إرجاع حالة الشحنة إلى «في الطريق» بعد استلامها أو تسليمها', code: 'INVALID_TRANSITION' })
+    }
+    // إثبات صالح فقط (غير ملغى) يسمح بنقل شحنة مستلمة في الصين إلى «في الطريق»؛ الشحنات القديمة المُسندة بلا إثباتات تبقى مسموحة
+    const validEv = (await db.prepare('SELECT COUNT(*)::int c FROM evidence WHERE shipment_id=? AND voided_at IS NULL').get(s.id)).c
+    if (s.status === 'received_china' && !validEv) {
       return res.status(400).json({ error: 'يجب تسليم الشحنة للمسافر وتوقيعه أولًا قبل وضعها «في الطريق»', code: 'SIGNATURE_REQUIRED' })
+    }
+    if (evCount > 0 && !validEv) {
+      return res.status(400).json({ error: 'إثباتات هذه الشحنة ملغاة — لا يمكن نقلها إلى «في الطريق» قبل معالجة ذلك مع إدارة المنصة', code: 'INVALID_TRANSITION' })
     }
   }
   await db.prepare("UPDATE shipments SET status=?, updated_at=now() WHERE id=?").run(st, s.id)
@@ -502,14 +518,22 @@ router.delete('/:id', async (req, res) => {
   const own = await db.prepare('SELECT * FROM shipments WHERE id=? AND office_id=?').get(req.params.id, req.user.office_id)
   if (!own) return res.status(404).json({ error: 'السلعة غير موجودة' })
   const id = own.id
-  // لا يُسمح بحذف شحنة عليها إثباتات استلام معتمدة
-  const evCount = (await db.prepare('SELECT COUNT(*)::int c FROM evidence WHERE shipment_id=?').get(id)).c
-  if (evCount > 0) return res.status(409).json({ error: 'لا يمكن حذف شحنة عليها إثباتات استلام — تواصل مع إدارة المنصة' })
-  await db.prepare('DELETE FROM allocation_stages WHERE allocation_id IN (SELECT id FROM allocations WHERE shipment_id=?)').run(id)
-  await db.prepare('DELETE FROM allocations WHERE shipment_id=?').run(id)
-  await db.prepare('DELETE FROM tracking_stages WHERE shipment_id=?').run(id)
-  await db.prepare('DELETE FROM payments WHERE shipment_id=?').run(id)
-  await db.prepare('DELETE FROM shipments WHERE id=?').run(id)
+  // الحذف في معاملة واحدة + قيود RESTRICT على evidence تمنع حذف أي إثبات (حتى في حالة سباق مع توقيع جارٍ)
+  try {
+    await withTx(async (tx) => {
+      const evCount = (await tx.q('SELECT COUNT(*)::int c FROM evidence WHERE shipment_id=?', [id])).rows[0].c
+      if (evCount > 0) throw Object.assign(new Error('لا يمكن حذف شحنة عليها إثباتات استلام — تواصل مع إدارة المنصة'), { httpStatus: 409 })
+      await tx.q('DELETE FROM allocation_stages WHERE allocation_id IN (SELECT id FROM allocations WHERE shipment_id=?)', [id])
+      await tx.q('DELETE FROM allocations WHERE shipment_id=?', [id])
+      await tx.q('DELETE FROM tracking_stages WHERE shipment_id=?', [id])
+      await tx.q('DELETE FROM payments WHERE shipment_id=?', [id])
+      await tx.q('DELETE FROM shipments WHERE id=?', [id])
+    })
+  } catch (e) {
+    if (e && e.httpStatus) return res.status(e.httpStatus).json({ error: e.message })
+    if (e && e.code === '23503') return res.status(409).json({ error: 'لا يمكن حذف الشحنة لارتباطها بإثباتات استلام أو مستندات أخرى' })
+    return res.status(500).json({ error: 'تعذر حذف الشحنة — حاول لاحقًا' })
+  }
   await audit(req.user, 'shipment.delete', 'shipment', id)
   res.json({ ok: true })
 })
@@ -557,7 +581,8 @@ async function allocatedPieces(shipmentId) {
 async function deriveShipmentStatus(shipmentId) {
   const s = await db.prepare('SELECT * FROM shipments WHERE id=?').get(shipmentId)
   if (!s) return
-  if (['seized', 'damaged', 'lost'].includes(s.status)) return
+  // لا يرتدّ arrived/delivered (أو الحالات الاستثنائية) بتعديل الحصص — تلزمها إثباتات/إجراءات مخصصة
+  if (['arrived', 'delivered', 'seized', 'damaged', 'lost'].includes(s.status)) return
   const allocs = await db.prepare('SELECT * FROM allocations WHERE shipment_id=?').all(shipmentId)
   if (!allocs.length) return
   const total = Number(s.pieces) || 0
@@ -651,10 +676,19 @@ router.delete('/:id/allocations/:aid', async (req, res) => {
   if (!s) return res.status(404).json({ error: 'السلعة غير موجودة' })
   const a = await db.prepare('SELECT * FROM allocations WHERE id=? AND shipment_id=?').get(req.params.aid, s.id)
   if (!a) return res.status(404).json({ error: 'الحصة غير موجودة' })
-  const ev = await db.prepare('SELECT id FROM evidence WHERE allocation_id=?').get(a.id)
-  if (ev) return res.status(409).json({ error: 'لا يمكن حذف حصة عليها إثبات استلام موقّع — الإثبات معتمد ولا يُحذف' })
-  await db.prepare('DELETE FROM allocation_stages WHERE allocation_id=?').run(a.id)
-  await db.prepare('DELETE FROM allocations WHERE id=?').run(a.id)
+  // حذف الحصة في معاملة + قيد RESTRICT على evidence يضمن عدم فقدان أي إثبات مرتبط بها
+  try {
+    await withTx(async (tx) => {
+      const ev = (await tx.q('SELECT id FROM evidence WHERE allocation_id=?', [a.id])).rows[0]
+      if (ev) throw Object.assign(new Error('لا يمكن حذف حصة عليها إثبات استلام موقّع — الإثبات معتمد ولا يُحذف'), { httpStatus: 409 })
+      await tx.q('DELETE FROM allocation_stages WHERE allocation_id=?', [a.id])
+      await tx.q('DELETE FROM allocations WHERE id=?', [a.id])
+    })
+  } catch (e) {
+    if (e && e.httpStatus) return res.status(e.httpStatus).json({ error: e.message })
+    if (e && e.code === '23503') return res.status(409).json({ error: 'لا يمكن حذف الحصة لارتباطها بإثبات استلام' })
+    return res.status(500).json({ error: 'تعذر حذف الحصة — حاول لاحقًا' })
+  }
   await deriveShipmentStatus(s.id)
   await audit(req.user, 'allocation.delete', 'shipment', s.id)
   res.json({ ok: true })

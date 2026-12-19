@@ -154,7 +154,7 @@ export default function ShipmentDetails({ shipment: s, onClose, onTrack, onInvoi
             const allVoided = completed && list.every((e) => e.voided_at)
             const legacy = !completed && legacyMissing(row.operation)
             return (
-              <div key={row.operation} className={`ev-row ${completed ? 'done' : 'pending'}`}>
+              <div key={row.operation} className={`ev-row ${completed ? (allVoided ? 'voided' : 'done') : 'pending'}`}>
                 <div className="ev-row-head">
                   <div className="ev-row-title">
                     <span className="ev-ico">{row.icon}</span>
