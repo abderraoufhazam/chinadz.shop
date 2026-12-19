@@ -59,6 +59,18 @@ vercel.json           # إعدادات Vercel + الـ Crons
 - `/api/health` يوميًا 07:00 UTC (نبضة لإبقاء قاعدة البيانات دافئة).
 - `/api/cron/notifications` يوميًا 08:00 UTC (إشعارات انتهاء الاشتراكات) — **محمي برأس `Authorization: Bearer $CRON_SECRET`** الذي يرسله Vercel تلقائيًا عند ضبط `CRON_SECRET`.
 
+## التوقيع الإلكتروني وإثبات الاستلام (المرحلة 9)
+- ثلاث عمليات فقط تتطلب توقيعًا: **مكتب الصين ← المسافر** (`deliver-goods` / `handover` / إنشاء حصة توزيع)، **المسافر ← مكتب الجزائر** (`confirm-arrival`)، **مكتب الجزائر ← الزبون** (`deliver`). وضع السلعة في مكتب الصين لا يتطلب توقيعًا.
+- طريقتان: توقيع على هاتف الموظف (Canvas) أو رابط QR مؤقت (صفحة `/sign/:token` عامة بلا حساب، صلاحية 15 دقيقة افتراضيًا عبر `SIGN_TTL_SECONDS`، مرتبط بشحنة وعملية واحدة، يُستخدم مرة واحدة).
+- الإثباتات تُحفظ في جدولي `evidence` و`signature_requests`، وصورة التوقيع في Storage خاص (`private/signatures/<office_id>/…`) ولا تُقدَّم عبر روابط عامة؛ تُقرأ عبر `GET /api/evidence/:id` للمخوّلين فقط.
+- PDF الإثبات: ورقة A4 بهوية المكتب تُطبع/تُحفظ PDF من نافذة الطباعة (زر «طباعة / حفظ PDF»).
+- الاختبارات: `node scripts/evidence-test.mjs` (API)، `node scripts/evidence-expiry-test.mjs` (انتهاء QR)، `node scripts/evidence-ui-test.mjs` (متصفح/جوال/PDF)، `node scripts/evidence-prod-test.mjs` (الإنتاج HTTPS).
+- **مهم عند الترحيل المحلي**: تطبيق Vercel يتصل بقاعدة البيانات بدور `chinadz_app`. أي جدول/فهرس جديد يُنشأ محليًا بدور `postgres` يجب نقل ملكيته: `node scripts/fix-table-ownership.mjs` (يُشغَّل بدور postgres بعد الترحيل). تمت إضافة `app_settings.schema_version` لتسريع البدء البارد وتفادي إعادة DDL عند كل طلب.
+
 ## الاختبار
 - `node scripts/audit.mjs` — فحص شامل ضد النسخة المنشورة.
 - `node scripts/backup-test.mjs` — اختبار النسخ/الاستعادة.
+- `node scripts/evidence-test.mjs` — اختبارات API للتوقيع والإثباتات (153 فحصًا).
+- `node scripts/evidence-expiry-test.mjs` — اختبار انتهاء صلاحية QR فعليًا.
+- `node scripts/evidence-ui-test.mjs` — اختبار الواجهة (متصفح سطح مكتب + جوال + توقيع بالإصبع + PDF).
+- `node scripts/evidence-prod-test.mjs` — اختبار الإنتاج الحي عبر HTTPS مع تنظيف كامل.

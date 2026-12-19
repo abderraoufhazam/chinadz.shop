@@ -23,7 +23,7 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { re
 const q = (sql, params = []) => pool.query(sql, params)
 const R = Date.now().toString(36) + crypto.randomBytes(2).toString('hex')
 const id = (p) => `p9prod-${p}-${R}-${crypto.randomBytes(3).toString('hex')}`
-const PW = 'P9Prod#Test2026'
+const PW = 'P9Prod#' + crypto.randomBytes(6).toString('hex')
 const results = []
 let failures = 0
 const check = (name, cond, detail = '') => { const ok = !!cond; if (!ok) failures++; results.push({ name, ok, detail }); console.log(`${ok ? '✅' : '❌'} ${name}${detail ? ` — ${detail}` : ''}`) }
@@ -51,7 +51,7 @@ class Cdp {
   }
   async ev(expr, awaitPromise = false) { const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise, returnByValue: true }); if (r.exceptionDetails) throw new Error('eval: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result?.value }
   async waitFor(expr, timeout = 20000, label = '') { const t0 = Date.now(); while (Date.now() - t0 < timeout) { try { if (await this.ev(expr)) return true } catch {} await sleep(200) } let diag = ''; try { diag = await this.ev(`JSON.stringify({href:location.href,text:(document.body?.innerText||'').slice(0,200)})`) } catch {} throw new Error(`waitFor timeout (${label}) ${diag}`) }
-  async goto(url) { const before = this.loadSeq; await this.send('Page.navigate', { url }); const t0 = Date.now(); while (Date.now() - t0 < 30000) { if (this.loadSeq > before) break; await sleep(120) }; await this.waitFor(`document.readyState === 'complete'`, 20000, 'load'); await sleep(800) }
+  async goto(url) { const before = this.loadSeq; await this.send('Page.navigate', { url }); const t0 = Date.now(); while (Date.now() - t0 < 30000) { if (this.loadSeq > before) break; await sleep(120) }; await this.waitFor(`document.readyState === 'complete'`, 20000, 'load'); await this.send('Page.bringToFront', {}, 5000).catch(() => {}); await sleep(800) }
   async viewport(width, height, mobile = false, touch = false) { await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }); await this.send('Emulation.setTouchEmulationEnabled', touch ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }); await sleep(300) }
   async shot(name) { await this.send('Page.bringToFront', {}, 5000).catch(() => {}); let r; try { r = await this.send('Page.captureScreenshot', { format: 'png' }, 45000) } catch { await sleep(900); r = await this.send('Page.captureScreenshot', { format: 'png' }, 45000) } fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); return name }
 }
@@ -67,6 +67,8 @@ async function launchChrome() {
 async function newTab() { const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' }); const j = await r.json(); return j.webSocketDebuggerUrl }
 
 async function draw(page, { touch }) {
+  await page.send('Page.bringToFront', {}, 5000).catch(() => {})
+  await sleep(250)
   await page.ev(`(() => { const c = document.querySelector('.sig-canvas'); if (c) c.scrollIntoView({ block: 'center' }); })()`)
   await sleep(350)
   const rect = await page.ev(`(() => { const c = document.querySelector('.sig-canvas'); if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`)
@@ -112,6 +114,7 @@ async function waitShipment(shipId, token, pred, label, timeout = 15000) {
 
 let created = false
 let officeBaseline = null
+let poolClosed = false
 async function cleanup() {
   try {
     const offs = (await q("SELECT id FROM offices WHERE id LIKE 'p9prod-%'")).rows.map((o) => o.id)
@@ -141,6 +144,7 @@ async function cleanup() {
 }
 
 async function main() {
+  try {
   console.log(`\n=== اختبار الإنتاج الفعلي: ${BASE} ===`)
   // 1) الجداول الجديدة بعد النشر + خط الأساس
   const tables = (await q("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('evidence','signature_requests')")).rows.map((r) => r.tablename)
@@ -309,8 +313,10 @@ async function main() {
   check('تنظيف كامل: عودة المكاتب/المستخدمين/الشحنات لما قبل الاختبار', officeBaseline && after.offices === officeBaseline.offices && after.users === officeBaseline.users && after.shipments === officeBaseline.shipments, JSON.stringify({ baseline: officeBaseline, after }))
   check('تنظيف كامل: لا إثباتات/طلبات/حصص متبقية', after.evidence === officeBaseline?.evidence && after.sigreq === officeBaseline?.sigreq && after.allocations === officeBaseline?.allocations, JSON.stringify(after))
   await pool.end()
+  poolClosed = true
+  }
 }
-main().catch(async (e) => { console.error('FATAL:', e); try { killChrome() } catch {} try { await cleanup() } catch {} try { await pool.end() } catch {} process.exit(2) }).then(() => {
+main().catch(async (e) => { console.error('FATAL:', e); try { killChrome() } catch {} if (!poolClosed) { try { await cleanup() } catch {} try { await pool.end() } catch {} } process.exit(2) }).then(() => {
   console.log(`\n================ الخلاصة ================`)
   console.log(`نجح: ${results.filter((r) => r.ok).length} / ${results.length} — فشل: ${failures}`)
   if (failures) results.filter((r) => !r.ok).forEach((r) => console.log(`  ❌ ${r.name}${r.detail ? ' — ' + r.detail : ''}`))
