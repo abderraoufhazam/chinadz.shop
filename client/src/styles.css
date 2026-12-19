@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg: #f4f7fb;
   --surface: #ffffff;
   --surface-2: #f8fafc;
@@ -801,7 +801,7 @@ tr:last-child td { border-bottom: none; }
 .sub-unknown-host { display: inline-block; direction: ltr; background: #f1f5f9; border: 1px solid var(--border); border-radius: 10px; padding: 0.35rem 0.7rem; font-weight: 700; margin-bottom: 0.8rem; }
 .sub-unknown p { margin: 0 0 1rem; line-height: 1.8; }
 
-/* ===== استجابة صفحات المكتب للهواتف (تحسين عام غير مرتبط بالتوقيع) ===== */
+/* ===== استجابة صفحات المكتب للهواتف (تحسين عام) ===== */
 .office-layout > * { min-width: 0; }
 .office-layout .content { min-width: 0; }
 .office-layout .card { max-width: 100%; }
